@@ -8,7 +8,7 @@ function evidence(value,source) {
     Number.isInteger(value.quoteEnd) && value.quoteStart>=0 && value.quoteEnd>value.quoteStart &&
     source.slice(value.quoteStart,value.quoteEnd)===value.quote
 }
-function validReview(r) {
+function validReview(r,history=true) {
   if (!strings(r,'id','name','createdAt','updatedAt','originalText') || r.schemaVersion!==1 ||
     !array(r.replies,item=>strings(item,'id','text')) || !array(r.changeHistory,item=>{
       if (!strings(item,'id','before','after','oldStatus','newStatus','quote','state','replyId')) return false
@@ -22,6 +22,7 @@ function validReview(r) {
     !array(r.checklist,item=>strings(item,'id','text') && typeof item.done==='boolean') ||
     !array(r.questions,item=>strings(item,'id','text','priority','source')) ||
     !(r.brief===null || (object(r.brief) && Object.values(r.brief).every(value=>typeof value==='string')))) return false
+  if(r.versions!==undefined && (!history || !array(r.versions,item=>strings(item,'id','label','date') && validReview(item.data,false)))) return false
   if (r.analysis===null) return true
   const a = r.analysis
   return strings(a,'summary') && array(a.requirements,item=>{
@@ -37,7 +38,7 @@ function validReview(r) {
 export function parseBackup(data) {
   if (data.length>5000000) throw new Error('The backup exceeds 5 MB.')
   const parsed = JSON.parse(data)
-  if (parsed?.schemaVersion!==1 || !array(parsed.reviews,validReview)) throw new Error('This file is not a valid BriefReady backup.')
+  if (parsed?.schemaVersion!==1 || !array(parsed.reviews,review=>validReview(review))) throw new Error('This file is not a valid BriefReady backup.')
   return parsed.reviews
 }
 export function readReviews() {

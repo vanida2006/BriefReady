@@ -3,6 +3,8 @@ import {verifyQuote,verifyRequirement} from '../services/verifyQuotes.js'
 import {analysisFrom} from '../services/normalise.js'
 import {questionsFor} from '../services/questions.js'
 import {makeBrief,makeChecklist} from '../../../frontend/src/review.js'
+import {fallbackAnalyzer,fallbackReply} from '../services/fallbackAnalyzer.js'
+import {diffBriefs,readiness} from '../../../frontend/src/projectTools.js'
 
 const source='Create a website. Include a contact form.'
 const item={category:'deliverables',title:'Website',description:'Create a website',status:'confirmed',quote:'Create a website',explanation:'Explicitly stated.',question:''}
@@ -47,5 +49,32 @@ describe('Brief and questions',()=>{
   it('deduplicates equivalent questions and prioritizes conflicts',()=>{
     const result=questionsFor([{id:'r1',status:'unclear',category:'deliverables',question:'What is the scope?'},{id:'r2',status:'missing',category:'design preferences',question:'WHAT is the scope!'}],[{id:'c1',question:'Which timeline is correct?'}])
     expect(result.map(({priority,source})=>[priority,source])).toEqual([['High','c1'],['High','r1']])
+  })
+})
+
+describe('First-run review and project comparison',()=>{
+  it('uses exact evidence for direct wording and leaves an incomplete date open',()=>{
+    const text='  Create a five-page website. I will provide the images and text. Complete it by December 20.  '
+    const analysis=fallbackAnalyzer(text)
+    expect(analysis.offline).toBe(true)
+    expect(analysis.requirements.some(row=>row.category==='deliverables'&&row.status==='confirmed')).toBe(true)
+    expect(analysis.requirements.find(row=>row.category==='deadline/timeline')).toMatchObject({status:'unclear',quote:'Complete it by December 20'})
+    for (const row of analysis.requirements.filter(row=>row.verified)) {
+      expect(text.slice(row.quoteStart,row.quoteEnd)).toBe(row.quote)
+    }
+  })
+  it('keeps conflicting requirements open and protects confirmed details in a local reply',()=>{
+    const wording='Build a single-page website with separate pages for every service. Use only black and white, but make it colourful.'
+    const conflict=fallbackAnalyzer(wording)
+    expect(conflict.conflicts).toHaveLength(2)
+    expect(readiness({analysis:conflict}).ready).toBe(false)
+    const before=fallbackAnalyzer('Create a five-page website. Deliver by December 20, 2027.')
+    const changes=fallbackReply(before,'Deliver by December 22, 2027.').changes
+    expect(changes[0]).toMatchObject({requiresReview:true,next:{quote:'Deliver by December 22, 2027',verified:true,quoteSource:'reply'}})
+  })
+  it('compares tracked edits without treating silence as cancellation',()=>{
+    const before={id:'1',analysis:{requirements:[{...item,id:'r1'},{...item,id:'r2',title:'Gallery'}]}}
+    const after={id:'1',analysis:{requirements:[{...item,id:'r1',description:'Create an accessible website'}]}}
+    expect(diffBriefs(before,after).map(row=>row.type)).toEqual(['Modified','Absent in selected version'])
   })
 })
