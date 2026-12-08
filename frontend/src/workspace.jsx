@@ -174,7 +174,7 @@ export function Workspace({review,update,save,health,notify}) {
       const current=review.questions.find(row=>row.id===item.id)
       return current && old && current.text!==old.text ? {...item,text:current.text} : item
     })
-    change({...patch,analysis:{...next,questions},brief:mergeBrief(brief,previous,updated),checklist:[...kept,...freshItems.filter(item=>!previousIds.has(item.id))],questions})
+    change({...patch,analysis:{...next,summary:updated.Overview,questions},brief:mergeBrief(brief,previous,updated),checklist:[...kept,...freshItems.filter(item=>!previousIds.has(item.id))],questions})
   }
   function editItem(item) {
     const previous=analysis.requirements.find(row=>row.id===item.id)
