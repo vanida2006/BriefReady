@@ -6,7 +6,7 @@ export function emptyField(category) {
   return {category,title:category,description:pending,status:'missing',quote:null,question:'',explanation:'The request leaves this decision open.',origin:'ai',needsReview:false}
 }
 export function hasBudgetAmount(quote) {
-  return /(?:[$€£₹¥]\s*\d|\d[\d.,]*\s*(?:USD|EUR|INR|GBP|AUD|CAD|dollars?|rupees?|euros?)\b|\b(?:budget|allocate|spend|cost)\b[^.!?\d]{0,20}\d)/iu.test(quote || '')
+  return /(?:[$€£₹¥]\s*\d|\d[\d.,]*\s*(?:USD|EUR|INR|GBP|AUD|CAD|dollars?|rupees?|euros?)\b|\b(?:budget|cost)\s*(?:is\s+|of\s+|up to\s+|[:=]\s*)?\d)/iu.test(quote || '')
 }
 export function analysisFrom(raw, original, offline = false) {
   const requirements = fields.flatMap((category, index) => {

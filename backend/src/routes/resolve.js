@@ -11,11 +11,13 @@ export const resolve = ai => async (req,res) => {
   const raw = await ai.generate(resolvePrompt,{request:originalText,review:analysis,reply},replySchema)
   const requirements = [...analysis.requirements]
   const seen = new Set()
+  let unverifiedCount = 0
   const changes = raw.changes.flatMap((item,index)=>{
     const previous = requirements.find(row=>row.id===item.targetId)
     if ((item.targetId && (!previous || previous.category!==item.category)) || seen.has(item.targetId) || item.status==='missing') return []
     const candidate = verifyRequirement({...item,id:previous?.id || `reply-${index}`,origin:'reply',needsReview:false},{reply})
-    if (!candidate.verified || (candidate.category==='budget' && (!hasBudgetAmount(candidate.quote) || candidate.status!=='confirmed'))) return []
+    if (!candidate.verified) {unverifiedCount++;return []}
+    if (candidate.category==='budget' && (!hasBudgetAmount(candidate.quote) || candidate.status!=='confirmed')) return []
     if (item.targetId) seen.add(item.targetId)
     const requiresReview = item.conflictsWithPrevious || previous?.status==='confirmed'
     const next = {...candidate,needsReview:requiresReview}
@@ -31,5 +33,5 @@ export const resolve = ai => async (req,res) => {
       [{...item,...evidence}] : []
   })
   const conflicts=analysis.conflicts.map(item=>resolvedConflicts.some(change=>change.id===item.id)?{...item,resolved:true}:item)
-  res.json({changes, resolvedConflicts, questions:questionsFor(requirements,conflicts)})
+  res.json({changes, resolvedConflicts, unverifiedCount, questions:questionsFor(requirements,conflicts)})
 }

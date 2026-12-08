@@ -7,7 +7,7 @@ import {verifyQuote} from '../services/verifyQuotes.js'
 const line = z.string().trim().min(1).max(450)
 const definitions = {
   ask: ['Answer only questions about the original request. If absent set outcome to absent. If unrelated set it to unrelated. For supported answers supply a meaningful exact quote for each statement.',z.object({outcome:z.enum(['supported','absent','unrelated']),entries:z.array(z.object({text:line,quote:line})).max(6)})],
-  compose: ['Write a message with a greeting and a closing that contains only the supplied questions. Respect the supplied tone. Do not invent any details.',z.object({message:z.string().min(1).max(6000)})],
+  compose: ['Order the supplied questions into a coherent message for the selected tone. Return only the zero-based question indices. Include every index once.',z.object({order:z.array(z.number().int().min(0).max(39)).max(40)})],
   choices: ['For only the unclear requirements, provide 3 to 4 short answer choices with the requirement ID. Do not estimate impact. The UI adds Other.',z.object({entries:z.array(z.object({id:line,options:z.array(line).min(3).max(4)})).max(18)})],
   phrases: ['Find open-ended wording such as etc., and more, unlimited, whatever is needed, and like Amazon. Provide a quote and a clarifying question.',z.object({entries:z.array(z.object({quote:line,question:line})).max(14)})],
   criteria: ['Suggest observable acceptance criteria for confirmed deliverables only. Include their IDs. Label all content as suggestions, never requirements.',z.object({entries:z.array(z.object({id:line,text:line})).max(18)})],
@@ -21,6 +21,17 @@ export const assist = ai => async (req,res) => {
   if (kind==='ask' && !data.question) throw new ApiError(400,'question_required','Enter a question about the request.')
   const [instruction,schema]=definitions[kind]
   const result=await ai.generate(rules+' '+instruction,data,schema)
+  if (kind==='compose') {
+    const questions=data.questions || []
+    const order=[...new Set([...result.order,...questions.keys()])].filter(index=>index<questions.length)
+    const [greeting,closing] = {
+      'Formal email':['Hello,\n\nCould you please clarify the following questions about the project?','Thank you for your time.'],
+      'Friendly email':['Hi!\n\nCould you help me clarify a few details about the project?','Thanks for your help!'],
+      'Short WhatsApp/chat':['Hi! A few quick project questions:','Thanks!'],
+    }[data.tone || 'Friendly email']
+    const message=order.length?[greeting,order.map(index=>'• '+questions[index]).join('\n'),closing].join('\n\n'):'There are no open questions to include.'
+    return res.json({message})
+  }
   if (kind==='ask') {
     const entries=result.outcome==='supported'?result.entries.map(item=>({...item,evidence:verifyQuote(item.quote,data.text)})):[]
     if (entries.some(item=>!item.evidence)) throw new ApiError(502,'unverified_answer','The answer contained a quote that could not be verified. Please retry.')

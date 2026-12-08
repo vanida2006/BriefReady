@@ -4,6 +4,7 @@ import cors from 'cors'
 import { rateLimit } from 'express-rate-limit'
 import { ZodError } from 'zod'
 import { pathToFileURL } from 'node:url'
+import { loadEnvFile } from 'node:process'
 import { ApiError,createGemini } from './ai/geminiClient.js'
 import { analyze } from './routes/analyze.js'
 import { resolve } from './routes/resolve.js'
@@ -44,5 +45,8 @@ export function createApp({env=process.env,ai=createGemini(env),log=console.info
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  try { loadEnvFile() } catch (error) {
+    if (error.code !== 'ENOENT') throw error
+  }
   createApp().listen(process.env.PORT || 3001,()=>console.info('BriefReady API listening'))
 }
