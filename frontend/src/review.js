@@ -7,6 +7,8 @@ export const examples = [
   ['Student marketplace','Create a student marketplace where students can buy and sell books. Include messaging and product search. Make it simple and affordable.'],
   ['Clothing store','Build an online clothing store with product categories, a shopping cart and online payments. I will provide the product images.'],
   ['Restaurant design','Design a modern logo and attractive social media posters for my restaurant. I need them ASAP.'],
+  ['Library management','Develop a library management system with student registration, book search, borrowing and return tracking.'],
+  ['Digital marketing','Manage social media for my business and create professional promotional content every week.'],
 ]
 export const sections = [
   ['Overview'],['Objective','project objective'],['Target audience','target audience'],['Project scope','deliverables','number of pages/screens'],['Confirmed requirements'],

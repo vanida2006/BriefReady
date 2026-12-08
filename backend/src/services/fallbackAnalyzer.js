@@ -1,4 +1,5 @@
 import {analysisFrom} from './normalise.js'
+import {verifyQuote} from './verifyQuotes.js'
 
 const patterns = [
   ['design preferences',/\b(?:modern|professional|clean|attractive|premium|high quality|colou?rful)\b/giu,'What visual style or reference would you like us to use?',['Minimal typography and simple layouts','Expressive layouts and stronger colours']],
@@ -19,7 +20,7 @@ const conflicting = [
   [/\b(?:single|one)[ -]page website\b/iu,/\bseparate pages for [^.!?,]+/iu,'A single-page site and separate service pages describe different structures.','Should services appear as sections on one page or on separate pages?'],
   [/\b(?:use )?only black and white\b/iu,/\b(?:make\s+(?:it|the design|the site)\s+)?colou?rful\b/iu,'A monochrome limit may conflict with a request for a colourful design.','Should the palette stay monochrome or include additional colours?'],
 ]
-export function fallbackAnalyzer(text) {
+export function fallbackAnalyzer(text,projectCategory) {
   const requirements = []
   const vagueTerms = []
   const conflicts=conflicting.flatMap(([first,second,explanation,question])=>{
@@ -47,10 +48,10 @@ export function fallbackAnalyzer(text) {
       vagueTerms.push({quote,explanation,question,possibilities})
     }
   }
-  return analysisFrom({requirements,vagueTerms,conflicts},text,true)
+  return analysisFrom({requirements,vagueTerms,conflicts},text,true,projectCategory)
 }
 
-export function fallbackReply(analysis,reply) {
+export function fallbackReply(analysis,reply,scope=false) {
   const changes=fallbackAnalyzer(reply).requirements.filter(row=>row.status==='confirmed' && row.verified).flatMap(next=>{
     const existing=analysis.requirements.filter(row=>row.category===next.category)
     const previous=existing.length===1?existing[0]:null
@@ -58,5 +59,17 @@ export function fallbackReply(analysis,reply) {
     return [{targetId:previous?.id,previous,next:{...next,origin:'reply',quoteSource:'reply'},
       requiresReview:existing.some(row=>row.status==='confirmed')}]
   })
+  if(scope){
+    for(const [,quote,object] of reply.matchAll(/(?:^\s*|[.!?]\s+)((?:remove|drop|cancel|omit|exclude|leave out)\s+(?:(?:the|an?)\s+)?([^.!?]+?)(?:\s+from scope)?)(?=[.!?]|$)/giu)){
+      const target=object.trim().toLowerCase()
+      const match=analysis.requirements.filter(row=>row.status!=='missing'&&
+        row.title.toLowerCase().replace(/^(?:(?:build|create|design|develop|include)\s+)?(?:(?:the|an?)\s+)?/u,'').trim()===target)
+      const evidence=verifyQuote(quote,reply)
+      if(match.length!==1||!evidence)continue
+      const previous=match[0]
+      changes.push({targetId:previous.id,previous,operation:'remove',requiresReview:true,
+        next:{...previous,...evidence,origin:'reply',quoteSource:'reply',explanation:'An explicit removal matched a local rule.'}})
+    }
+  }
   return {changes,resolvedConflicts:[],unverifiedCount:0}
 }

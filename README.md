@@ -2,7 +2,9 @@
 
 **Clear briefs. Clear expectations.**
 
-BriefReady turns a client message into an editable project brief for freelancers, small teams, agencies and independent developers. It classifies requirements as Confirmed, Unclear or Missing, links evidence to the original words, and turns open decisions into client questions. No login is required.
+Freelancers, small teams, agencies and independent developers often receive client messages that omit decisions needed to estimate or start work. BriefReady turns those messages into editable project briefs. It classifies requirements as Confirmed, Unclear or Missing, links evidence to the original words, and turns open decisions into client questions. No login is required.
+
+[User guide](docs/user-guide.md) · [Implementation status](docs/implementation-status.md)
 
 ## Live links
 
@@ -17,7 +19,7 @@ BriefReady turns a client message into an editable project brief for freelancers
 
 ![Proof Mode highlighting one side of a contradiction in a local test fixture](docs/screenshots/review.png)
 
-The screenshots show the initial interface. The review screenshot uses a deterministic Gemini test fixture. The sample preview on the home page is interactive and uses demonstration content. All six workspace examples use the same review logic as custom input.
+The screenshots show the initial interface. The review screenshot uses a deterministic Gemini test fixture. The sample preview on the home page is interactive and uses demonstration content. All eight workspace examples use the same review logic as custom input.
 
 ## Run locally
 
@@ -25,19 +27,19 @@ Use Node.js 20.19 or newer. The Render blueprint selects Node.js 24. On Windows 
 
 ```powershell
 cd backend
-Copy-Item .env.example .env
+if (!(Test-Path .env)) { Copy-Item .env.example .env }
 npm install
 npm run dev
 ```
 
 ```powershell
 cd frontend
-Copy-Item .env.example .env
+if (!(Test-Path .env)) { Copy-Item .env.example .env }
 npm install
 npm run dev
 ```
 
-Open `http://localhost:5173`. Set `GEMINI_API_KEY` in `backend/.env` to enable online review. The example uses `gemini-3.1-flash-lite`, a fast model with a free tier for the standard Gemini API. Account and region availability may vary. Set the deployment model through `GEMINI_MODEL`. [Gemini API pricing](https://ai.google.dev/gemini-api/docs/pricing#gemini-3.1-flash-lite)
+Open `http://localhost:5173`. Keep `GEMINI_API_KEY` in `backend/.env` and restart the backend after changing environment values. Google accepted model discovery for the configured `gemini-3.1-flash-lite` account and denied generation with HTTP 403 and an instruction to enable billing for the project. Two alternate models returned the same denial. No model change was made. Resolve generation access in Google AI Studio or use a credential from a project that already has generation access, then check **Settings → Check connection**. [Gemini API pricing](https://ai.google.dev/gemini-api/docs/pricing#gemini-3.1-flash-lite)
 
 | Variable | Used by | Value |
 | --- | --- | --- |
@@ -48,7 +50,7 @@ Open `http://localhost:5173`. Set `GEMINI_API_KEY` in `backend/.env` to enable o
 | `TRUST_PROXY` | Backend | `1` behind a single trusted proxy, as configured for Render |
 | `VITE_API_URL` | Frontend | API base URL, without `/api` |
 
-Open [New Review](http://localhost:5173/review). Paste a request or load an example. If there is no Gemini key, choose **Analyse Locally**. English-language local rules recognize some direct requirements, check quotes, flag common contradictions and leave unsupported decisions open. Local review and limited reply and scope analysis run in the browser. If an online request fails, use the offline option in the error banner.
+Open [Workspace](http://localhost:5173/review). Paste a request or load an example. When Gemini is unavailable, choose **Analyse Locally**. English-language local rules recognize some direct requirements, check quotes, flag common contradictions and leave unsupported decisions open. Local review and limited reply and scope analysis run in the browser. If an online request fails, use the offline option in the error banner.
 
 ## Architecture
 
@@ -66,38 +68,40 @@ The server checks browser origins, request size and rate limits. It validates in
 
 The API writes no request or reply bodies to disk and logs only HTTP statuses and error types. Online features send text to Gemini. Users should avoid entering credentials and confidential data. Reviews and backups contain the original text and replies, so handle exported files accordingly.
 
+Frontend views and browser document tools live in `frontend/src`. Static branding lives in `frontend/public`. Express routes, Zod schemas and the Gemini client live in `backend/src`. Pure review and fallback logic is shared from `backend/src/services`. Automated tests are in `backend/src/tests`.
+
 | Endpoint | Purpose |
 | --- | --- |
 | `GET /api/health` | Reports service health and whether both Gemini variables are configured |
+| `GET /api/ai-status` | Reports the result of a cached model generation check |
 | `POST /api/analyze` | Classifies requirements, flags vague terms and conflicts, and generates questions |
 | `POST /api/resolve` | Checks the latest reply for explicit answers and proposes changes |
 | `POST /api/scope` | Checks a new client message against the selected baseline |
-| `POST /api/assist/{ask,compose,choices,phrases,criteria}` | Generates isolated suggestions and checks source quotes where applicable |
+| `POST /api/assist/{ask,chat,compose,choices,phrases,criteria,rephrase,preview}` | Generates project-specific answers and suggestions, verifying citations against their source where applicable |
 
 ## Implemented features
 
-- Split review workspace with 13 canonical requirement categories, evidence filters, editable requirements and a local fallback.
-- Editable brief, deliverables checklist, priority questions, clipboard actions, TXT export and print-to-PDF.
-- Browser autosave, saved review management, and JSON backup export and import.
+- Review workspace with sidebar, editor focus, project switching, contextual assistant, category-aware missing decisions, search, evidence filters and local fallback.
+- Editable brief, formatting markers, deliverables checklist, priority questions and clipboard actions.
+- Browser autosave, project management and full JSON backup with merge or replace.
 - Dashboard derived from saved data, project search, sorting, filters, duplication and archiving.
 - Proof Mode, verified two-sided conflict evidence and reply history. Changes to already Confirmed items need user approval.
 - Deterministic readiness scoring, hypothetical examples for vague terms, scope proposals, version snapshots, side-by-side comparison and restoration.
-- Starter and custom templates, persistent dark mode and defaults for language, tone, category, autosave and export.
-- Report downloads as DOCX, TXT, Markdown, CSV and JSON, plus browser print-to-PDF.
-- Ask About This Request, Message Composer, Answer Choices, Open-Ended Phrases and Suggested Acceptance Criteria. Accepted criteria retain an explicit unverified suggestion label.
-- Responsive Home, Dashboard, New Review, My Projects, Compare Briefs, Templates, Settings, How It Works and About pages.
+- Starter and custom templates, light/dark/system themes, and defaults for language, tone, category, autosave and export.
+- Local PDF and DOCX text extraction, optional browser dictation and direct PDF, DOCX, TXT, Markdown, CSV and JSON downloads.
+- Project chat, selected-question rewriting, Message Composer, Answer Choices, Open-Ended Phrases, Suggested Acceptance Criteria and hypothetical misunderstandings.
+- Responsive public pages, searchable Help, privacy, terms and responsible AI information, and compact workspace navigation on small screens.
 
 ## Test results — 8 December 2026
 
 | Check | Actual result |
 | --- | --- |
-| Clean install and Vite production build | Passed from a fresh copy of the committed source using `npm ci` in both folders |
-| Vitest and Supertest | 29 passed across 2 files |
-| Edge workflow smoke test | Passed using the Express API with a Gemini fixture, plus the unconfigured local API for the fallback path. Checked request analysis, unsupported upload, Proof Mode, conflicts, reply approval, scope proposals, editing, copying, TXT/PDF/DOCX downloads, backups, version restoration and theme persistence |
-| Responsive smoke test | Checked nine pages for horizontal overflow at 360, 768 and 1440 pixels. Keyboard shortcut, Enter activation and Escape dismissal passed |
-| Lighthouse production preview | Initial five-page build scored 100 for Accessibility and Best Practices. The expanded build has a fresh responsive and keyboard smoke test |
+| Vite production build | Passed. PDF extraction and report generators load on demand |
+| Vitest and Supertest | 35 passed across 2 files |
+| Edge workflow smoke test | Passed using an Express Gemini fixture for online analysis and an unavailable-service fixture for local analysis. Checked proof, editing, replies, chat, scope, dashboard, templates, themes, backup, version restoration, and PDF/DOCX download and text extraction |
+| Responsive smoke test | Checked 14 pages at 360, 768 and 1440 pixels. Mobile menu, keyboard shortcut, Enter activation and Escape dismissal passed |
 | Gemini credential pattern scan | No matches in tracked source or the production bundle |
-| Manual live Gemini matrix | Pending. No Gemini key was configured |
+| Live Gemini connectivity | Model discovery passed. Generation returned HTTP 403 requesting billing for the project on the configured model and two alternatives |
 | Deployment and deployed incognito visit | Pending. No linked Render or Vercel project |
 
 The automated suite covers Unicode and whitespace offsets, invented and wrong-source quotes, multilingual evidence, missing categories, brief and question generation, invalid inputs, foreign origins, JSON body size, malformed Gemini output, 429 retries, timeout, missing configuration, explicit replies, conflicting replies and unverified Ask AI evidence. The prompt-injection test verifies delimiter escaping and the returned structure using a mocked SDK. Live-model behavior against the same injection remains untested.
@@ -118,23 +122,23 @@ The optional browser smoke script lives at `backend/src/tests/browser-smoke.mjs`
 
 ## Known limitations and changes from the plan
 
-- Live Gemini results, including multilingual explanations, prompt injection behavior and the six examples, remain unverified without an API key. Deployment, deployed incognito testing and public links remain pending.
+- Live Gemini results, including multilingual explanations and live prompt-injection behavior, remain unverified because Google denied generation. Deployment, deployed incognito testing and public links remain pending.
 - The implemented structured output uses the SDK's JSON Schema option `responseJsonSchema`, plus independent Zod validation at the API boundary.
 - Edits to extracted requirements are attributed as manual because the previous evidence may no longer support the edited wording. Reply changes to any already Confirmed item require approval.
-- PDF export uses the browser's print dialog. Upload accepts TXT and Markdown. The JSON backup covers projects and version history. Appearance preferences and custom templates stay in the browser profile.
-- Online explanations support the selected output language and retain evidence in its source language. The offline phrase rules focus on English. Voice input is outside this build.
-- Scope review handles additions and proposed changes. Record removals by explicitly deleting requirements after confirmation, then compare saved versions. A requirement absent from a compared version is labelled as absent.
+- PDF upload needs extractable text. Scanned PDFs require external OCR. Complex-script lines use browser shaping in PDF exports and may be nonselectable. Dictation requires browser and microphone support.
+- The offline phrase rules focus on English. The language selector controls online explanations and retains evidence in its source language.
+- Scope review can propose explicitly quoted removals. Local removal rules require a matching baseline title. Items absent from a comparison remain labelled as absent unless an approved removal is recorded.
 - Browser storage is specific to one browser profile and can be cleared. Export JSON to keep a backup.
 
 ## Libraries and AI disclosure
 
-React 18, React Router, Vite, Lucide, Inter via Fontsource, docx, Express, Helmet, CORS, express-rate-limit, Zod, Google GenAI, Vitest and Supertest. Gemini handles online extraction and suggestions. Codex provided AI coding assistance during development.
+React 18, React Router, Vite, Lucide, Inter via Fontsource, docx, jsPDF, PDF.js, Mammoth, Express, Helmet, CORS, express-rate-limit, Zod, Google GenAI, Vitest and Supertest. Dependency licenses are distributed with the npm packages. The self-hosted Inter license is included in `frontend/public/inter-license.txt`. Gemini handles online extraction and suggestions. Codex provided AI coding assistance during development.
 
 ## Team codeGeners
 
 - **Carol Vanida Quadras** — Contribution to be completed by the team.
 - **Ashlin Mischel Fernandes** — Contribution to be completed by the team.
 
-## Hackathon demo
+## Try the workflow
 
-BriefReady helps project teams turn a client message into decisions they can check before starting work. Start in **New Review** and load **Conflicting website request**. Analyse it and open **Conflicts**. Click a quote to see the source, check the readiness score in **Overview**, and copy a clarification from **Questions**. Save a baseline in **Versions**, enter a new request in **Scope changes**, and approve a proposal. Use **Compare Briefs** to review the update, then export the brief. The same demo works with the labelled local rules when Gemini is unconfigured.
+Open **Workspace** and load **Conflicting website request**. Analyse it and open **Conflicts**. Select a quote to see its source. Check the readiness score and copy a clarification. Lock a baseline, enter a new request in **Scope changes**, and review the proposal before accepting it. Compare the updated brief and download the report. The same workflow works with the labelled local rules.

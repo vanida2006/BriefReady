@@ -88,4 +88,51 @@ describe('Analysis API',()=>{
     expect(result.body.message.match(/• .+/g)).toEqual(['• Who supplies the content?','• Which colour restriction applies?'])
     expect(result.body.message).not.toContain('Friday')
   })
+  it('deduplicates a connectivity probe and reports connected only after generation',async()=>{
+    const gen=vi.fn(()=>success({ready:true}))
+    const api=server(sdk(gen))
+    const attempts=await Promise.all([api.get('/api/ai-status'),api.get('/api/ai-status')])
+    expect(attempts.map(response=>response.body.state)).toEqual(['connected','connected'])
+    expect(gen).toHaveBeenCalledTimes(1)
+    expect(attempts[0].body.checkedAt).toBeTruthy()
+  })
+  it('maps the provider billing restriction without returning raw provider text',async()=>{
+    const api=server(sdk(async()=>{throw Object.assign(new Error('Enable billing for internal project xyz'),{status:403})}))
+    const status=await api.get('/api/ai-status').expect(200)
+    expect(status.body).toMatchObject({state:'unavailable',code:'billing_required'})
+    const run=await api.post('/api/analyze').send({text:original}).expect(503)
+    expect(run.body.code).toBe('billing_required')
+    expect(run.text).not.toContain('internal project xyz')
+  })
+  it('verifies assistant citations against the selected reply and rejects made-up quotations',async()=>{
+    const gen=vi.fn(()=>success(fixture))
+    const api=server(sdk(gen))
+    const analysis=(await api.post('/api/analyze').send({text:original}).expect(200)).body
+    gen.mockImplementation(()=>success({answer:'The client supplied a deadline.',suggestion:false,evidence:[
+      {source:'r1',quote:'Deliver by 20 December 2027'},{source:'original',quote:'Deliver by 20 December 2027'},
+    ]}))
+    const result=await api.post('/api/assist/chat').send({text:original,analysis,question:'What is the deadline?',context:{
+      brief:'',replies:[{id:'r1',text:'Deliver by 20 December 2027.'}],history:[],checklist:[],readiness:20,
+    }}).expect(200)
+    expect(result.body.evidence).toEqual([expect.objectContaining({source:'r1',quote:'Deliver by 20 December 2027',verified:true})])
+    expect(result.body.evidenceIncomplete).toBe(true)
+  })
+  it('requires explicit cancellation evidence and approval for a scope removal',async()=>{
+    const gen=vi.fn(()=>success(fixture))
+    const api=server(sdk(gen))
+    const analysis=(await api.post('/api/analyze').send({text:original}).expect(200)).body
+    const reply='Cancel the single-page website. Start work next Monday.'
+    gen.mockImplementation(()=>success({changes:[{...item,operation:'remove',targetId:'r-1-0',quote:'Cancel the single-page website',conflictsWithPrevious:true}],resolvedConflicts:[]}))
+    const scope=await api.post('/api/scope').send({originalText:original,analysis,reply}).expect(200)
+    expect(scope.body.changes).toEqual([expect.objectContaining({operation:'remove',requiresReview:true,targetId:'r-1-0'})])
+    gen.mockImplementation(()=>success({changes:[{...item,operation:'remove',targetId:'r-1-0',quote:'Start work next Monday',conflictsWithPrevious:true}],resolvedConflicts:[]}))
+    const unsupported=await api.post('/api/scope').send({originalText:original,analysis,reply}).expect(200)
+    expect(unsupported.body.changes).toEqual([])
+  })
+  it('keeps non-applicable website decisions out of a design review',async()=>{
+    const api=server(sdk(()=>success({...fixture,requirements:[],conflicts:[],projectCategory:'Graphic design'})))
+    const res=await api.post('/api/analyze').send({text:'Design a logo for the local cafe.'}).expect(200)
+    expect(res.body.projectCategory).toBe('Graphic design')
+    expect(res.body.requirements.some(row=>row.category==='number of pages/screens')).toBe(false)
+  })
 })

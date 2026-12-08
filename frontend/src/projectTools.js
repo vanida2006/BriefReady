@@ -1,3 +1,4 @@
+import {projectCategories,nontechnicalCategories} from '../../backend/src/services/canonicalFields.js'
 const essential = ['project objective','deliverables','required features','deadline/timeline',
   'content responsibility','technical constraints','definition of done/acceptance criteria']
 const levels = ['Needs clarification','Partially ready','Almost ready','Ready for review']
@@ -7,8 +8,10 @@ export function readiness(review) {
   if (!analysis) return {score:0,level:'Needs clarification',blockers:[],confirmed:0,total:0,ready:false}
   const confirmed = new Set()
   const blockers = []
-  const open = analysis.conflicts.filter(item=>!item.resolved)
-  const creative=['Graphic design','Photography','Content creation'].includes(review.category)
+  const open = [...analysis.conflicts.filter(item=>!item.resolved),...(review.changeHistory || [])
+    .filter(item=>item.state==='pending'&&item.candidate?.conflictsWithPrevious)
+    .map(item=>({question:'Review the client’s conflicting change to '+item.before}))]
+  const creative=nontechnicalCategories.includes(review.category)
   const applicable=essential.filter(category=>!creative || !['required features','technical constraints'].includes(category)
     || analysis.requirements.some(row=>row.category===category&&row.status!=='missing'))
   for (const category of applicable) {
@@ -34,14 +37,14 @@ export function diffBriefs(before,after) {
     const previous=old.get(id)
     const next=current.get(id)
     if (!previous) return [{id,type:'Added',next}]
-    if (!next) return [{id,type:'Absent in selected version',previous}]
+    if (!next) return [{id,type:before.id===after.id && after.changeHistory?.some(item=>item.targetId===previous.id&&item.operation==='remove'&&item.state==='accepted')?'Removed':'Absent in selected version',previous}]
     if (previous.title!==next.title || previous.description!==next.description || previous.status!==next.status) {
       return [{id,type:'Modified',previous,next}]
     }
     return []
   })
 }
-export const categories=['Website development','Mobile application','E-commerce','UI/UX design','Graphic design','Software development','Content creation','Digital marketing','Photography','College project','Custom project']
+export const categories=projectCategories
 const prompts=[
   'Which pages should the site include?','Which platforms and devices should the app support?',
   'Which payments, product and shipping workflows are needed?','Which user flows and prototype fidelity are expected?',

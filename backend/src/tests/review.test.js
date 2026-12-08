@@ -77,4 +77,10 @@ describe('First-run review and project comparison',()=>{
     const after={id:'1',analysis:{requirements:[{...item,id:'r1',description:'Create an accessible website'}]}}
     expect(diffBriefs(before,after).map(row=>row.type)).toEqual(['Modified','Absent in selected version'])
   })
+  it('stages an explicit local cancellation without treating an omission as cancellation',()=>{
+    const analysis=fallbackAnalyzer('Create a website. Include a contact form.')
+    const explicit=fallbackReply(analysis,'Remove the contact form from scope.',true)
+    expect(explicit.changes).toEqual([expect.objectContaining({operation:'remove',requiresReview:true,next:expect.objectContaining({verified:true})})])
+    expect(fallbackReply(analysis,'Please review the website.',true).changes).toEqual([])
+  })
 })

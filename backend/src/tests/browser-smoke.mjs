@@ -1,4 +1,4 @@
-// Run with Vite and the unconfigured API running. Set PLAYWRIGHT_MODULE to a
+// Run with Vite and the local API running. Set PLAYWRIGHT_MODULE to a
 // playwright-core ESM entry point and EDGE_PATH to a Chromium executable.
 import assert from 'node:assert/strict'
 import {mkdir} from 'node:fs/promises'
@@ -12,7 +12,8 @@ const item={category:'deliverables',title:'Single-page website',description:'Cre
   quote:'Create a single-page website',explanation:'Explicit deliverable.',question:''}
 const fixture={requirements:[item],vagueTerms:[],conflicts:[{first:'Use only black and white',second:'make the site colourful',
   explanation:'The palette instructions conflict.',question:'Which colour restriction applies?'}]}
-const api=createApp({env:{},log:()=>{},ai:{configured:true,async generate(_prompt,data,schema){
+const api=createApp({env:{},log:()=>{},ai:{configured:true,async status(){return {state:'connected',checkedAt:new Date().toISOString()}},async generate(_prompt,data,schema){
+  if(data.context)return schema.parse({answer:'The client requested a website.',suggestion:false,evidence:[{source:'original',quote:item.quote}]})
   if (!data.reply) return schema.parse(fixture)
   return schema.parse({resolvedConflicts:[],changes:[
     {...item,targetId:'r-6-0',category:'deadline/timeline',title:'Deadline',description:'Deliver by 20 December 2027',quote:'Deliver by 20 December 2027',conflictsWithPrevious:false},
@@ -38,22 +39,26 @@ try {
     await mkdir(process.env.SCREENSHOT_DIR,{recursive:true})
     await page.screenshot({path:process.env.SCREENSHOT_DIR+'/home.png',fullPage:true})
   }
-  await button('Try Demo').click()
+  await context.route('http://localhost:3001/api/ai-status',route=>route.fulfill({json:{state:'unavailable',code:'billing_required'}}))
+  await page.reload()
+  await button('Try an Example').click()
   await button('Analyse Locally').click()
-  await page.getByText('Limited offline analysis – no AI',{exact:true}).waitFor()
+  await page.getByText('Limited rule-based analysis – Gemini AI is currently unavailable.',{exact:true}).waitFor()
   assert.equal(await page.locator('.counts strong').first().textContent(),'1')
   await tab('Conflicts').click()
   await page.getByText('No contradictions were found.').waitFor()
-  console.log('PASS first-run analysis without a Gemini key')
+  console.log('PASS first-run local analysis when Gemini is unavailable')
+  await context.unroute('http://localhost:3001/api/ai-status')
   await context.route('http://localhost:3001/api/**',async route=>{
     const response=await route.fetch({url:route.request().url().replace(':3001',':3012')})
     await route.fulfill({response})
   })
   await page.reload()
+  await page.getByText('AI Connected',{exact:true}).first().waitFor()
   await nav('My Projects').click()
   await button('Create new').click()
-  await page.getByLabel('Upload text').setInputFiles({name:'invalid.exe',mimeType:'application/octet-stream',buffer:Buffer.from('unsupported')})
-  await page.getByRole('alert').filter({hasText:'Choose a TXT or Markdown file'}).waitFor()
+  await page.getByLabel('Upload document').setInputFiles({name:'invalid.exe',mimeType:'application/octet-stream',buffer:Buffer.from('unsupported')})
+  await page.getByRole('alert').filter({hasText:'Choose a TXT, Markdown, PDF or DOCX file'}).waitFor()
   await page.getByLabel('Paste the project request').fill(original)
   await page.getByLabel('Paste the project request').press('Control+Enter')
   await page.getByRole('heading',{name:'Review results'}).waitFor()
@@ -65,6 +70,7 @@ try {
   await page.keyboard.press('Escape')
   await page.getByRole('dialog').waitFor({state:'hidden'})
   await row.click()
+  await page.getByRole('dialog').waitFor()
   await button('Show source highlight').click()
   assert.equal(await page.locator('mark[data-selected=true]').textContent(),item.quote)
   await tab('Conflicts').click()
@@ -87,9 +93,17 @@ try {
   const [docx]=await Promise.all([page.waitForEvent('download'),button('Export report').click()])
   assert.equal(docx.suggestedFilename(),'website-review-complete-brief.docx')
   const {readFile}=await import('node:fs/promises')
-  assert.equal((await readFile(await docx.path())).subarray(0,2).toString(),'PK')
-  const pdf=await page.pdf()
-  assert.equal(pdf.subarray(0,4).toString(),'%PDF')
+  const docxBytes=await readFile(await docx.path())
+  assert.equal(docxBytes.subarray(0,2).toString(),'PK')
+  await button('Download').click()
+  await page.getByLabel('Format',{exact:true}).selectOption('PDF')
+  const [pdf]=await Promise.all([page.waitForEvent('download'),button('Export report').click()])
+  const pdfBytes=await readFile(await pdf.path())
+  assert.equal(pdfBytes.subarray(0,4).toString(),'%PDF')
+  await tab('Ask AI').click()
+  await page.getByLabel('Ask about this project').fill('What does the client want?')
+  await button('Send').click()
+  await page.getByText('The client requested a website.',{exact:true}).waitFor()
   await tab('Checklist').click()
   await page.getByRole('checkbox').first().check()
   await button('Add deliverable').click()
@@ -129,14 +143,16 @@ try {
   await tab('Versions').click()
   await page.getByLabel('Version name').fill('Ready for handoff')
   await button('Save version').click()
-  await nav('Compare Briefs').click()
+  await nav('My Projects').click()
+  await page.getByRole('link',{name:'Compare briefs',exact:true}).first().click()
   const options=await page.getByLabel('Baseline').locator('option').evaluateAll(rows=>rows.map(row=>({value:row.value,text:row.textContent})))
   await page.getByLabel('Baseline').selectOption(options.find(row=>row.text==='Website review · Initial review').value)
   await page.getByLabel('Updated version').selectOption(options.find(row=>row.text==='Website review · Ready for handoff').value)
   await page.getByText('Modified',{exact:true}).first().waitFor()
   await button('Restore baseline').click()
   await page.getByText('Version restored.').waitFor()
-  await nav('Dashboard').click()
+  await nav('My Projects').click()
+  await page.getByRole('link',{name:'Dashboard',exact:true}).click()
   await page.getByText('Reviewed projects',{exact:true}).waitFor()
   await button('Use dark theme').click()
   assert.equal(await page.locator('html').getAttribute('data-theme'),'dark')
@@ -155,23 +171,33 @@ try {
   await saved.getByRole('button',{name:'Restore',exact:true}).click()
   await page.getByLabel('Status').selectOption('Active')
   await saved.waitFor()
-  console.log('PASS editing, clipboard, TXT/PDF/DOCX, checklist, replies, scope proposals, backup, versions, dashboard, templates, archive and theme persistence')
+  await button('Create new').click()
+  for(const [name,mimeType,buffer] of [['report.pdf','application/pdf',pdfBytes],['report.docx','application/vnd.openxmlformats-officedocument.wordprocessingml.document',docxBytes]]){
+    await page.getByLabel('Upload document').setInputFiles({name,mimeType,buffer})
+    await page.waitForFunction(()=>document.querySelector('#client-request').value.includes('Manually reviewed overview'))
+    await page.getByLabel('Paste the project request').fill('')
+  }
+  console.log('PASS editing, clipboard, PDF and DOCX downloads and extraction, checklist, replies, assistant, scope, backup, versions, dashboard, templates, archive and theme')
+  const routes=['/','/dashboard','/compare','/templates','/how','/about','/saved','/review','/features','/help','/privacy','/terms','/responsible-ai','/settings']
   for(const width of [360,768,1440]){
     await page.setViewportSize({width,height:900})
-    for(const name of ['Home','Dashboard','Compare Briefs','Templates','How It Works','About','My Projects','New Review']){
-      await nav(name).click()
-      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),name+' overflows at '+width)
+    for(const route of routes){
+      await page.goto(base+route)
+      await page.getByRole('heading',{level:1}).first().waitFor()
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),route+' overflows at '+width)
     }
-    await page.getByRole('link',{name:'Settings',exact:true}).click()
-    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),'Settings overflows at '+width)
-    await nav('New Review').click()
+    await page.goto(base+'/review')
     if(width===360){
+      await button('Toggle navigation').click()
+      await nav('Features').click()
+      await page.getByRole('heading',{name:'Features',exact:true}).waitFor()
+      await page.goto(base+'/review')
       await page.getByRole('navigation',{name:'Mobile workspace'}).getByRole('button',{name:'Results'}).click()
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),'Results overflow at 360')
     }
   }
   assert.deepEqual(errors,[])
-  console.log('PASS 9 pages at 360 / 768 / 1440px and no uncaught browser errors')
+  console.log('PASS 14 pages at 360 / 768 / 1440px and no uncaught browser errors')
 } finally {
   await browser.close()
   api.close()

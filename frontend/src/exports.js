@@ -18,6 +18,10 @@ export async function exportReport(review,kind,format) {
   const date=new Date().toLocaleDateString()
   const sections=reportSections(review,kind)
   const file=safeName(review.name)+'-'+safeName(kind)
+  if(format==='PDF'){
+    const {buildPdf}=await import('./pdfReport.js')
+    return download(file+'.pdf',await buildPdf(title,date,sections),'application/pdf')
+  }
   if (format==='JSON') return download(file+'.json',JSON.stringify({title,date,sections},null,2),'application/json')
   if (format==='CSV') {
     const sanitize=value=>/^[=+@\-\t\r]/.test(value)?"'"+value:value

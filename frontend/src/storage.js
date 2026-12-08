@@ -1,4 +1,5 @@
 import {fields,statuses} from '../../backend/src/services/canonicalFields.js'
+import {categories,defaults,languages,tones} from './projectTools.js'
 const key = 'briefready.reviews.v1'
 const object = value => value && typeof value==='object' && !Array.isArray(value)
 const strings = (value,...keys) => object(value) && keys.every(key=>typeof value[key]==='string')
@@ -23,6 +24,10 @@ function validReview(r,history=true) {
     !array(r.questions,item=>strings(item,'id','text','priority','source')) ||
     !(r.brief===null || (object(r.brief) && Object.values(r.brief).every(value=>typeof value==='string')))) return false
   if(r.versions!==undefined && (!history || !array(r.versions,item=>strings(item,'id','label','date') && validReview(item.data,false)))) return false
+  if(r.conversation!==undefined && (!array(r.conversation,entry=>strings(entry,'id','text','role','date') &&
+    ['user','assistant'].includes(entry.role) && (entry.evidence===undefined || array(entry.evidence,quote=>
+      strings(quote,'source') && evidence(quote,quote.source==='original'?r.originalText:r.replies.find(row=>row.id===quote.source)?.text)))) ||
+    r.conversation.length>100)) return false
   if (r.analysis===null) return true
   const a = r.analysis
   return strings(a,'summary') && array(a.requirements,item=>{
@@ -36,10 +41,25 @@ function validReview(r,history=true) {
     r.brief!==null
 }
 export function parseBackup(data) {
+  return parseFullBackup(data).reviews
+}
+export function parseFullBackup(data) {
   if (data.length>5000000) throw new Error('The backup exceeds 5 MB.')
   const parsed = JSON.parse(data)
   if (parsed?.schemaVersion!==1 || !array(parsed.reviews,review=>validReview(review))) throw new Error('This file is not a valid BriefReady backup.')
-  return parsed.reviews
+  const preferences=parsed.preferences
+  if(preferences!==undefined&&(!object(preferences)||!array(preferences.templates,row=>strings(row,'name','question'))||!object(preferences.settings))) {
+    throw new Error('This backup has invalid templates or preferences.')
+  }
+  return {reviews:parsed.reviews,...(preferences?{
+    templates:preferences.templates.map(({name,question})=>({name:name.slice(0,80),question:question.slice(0,250)})),
+    settings:cleanSettings(preferences.settings),
+  }:{})}
+}
+export function cleanSettings(data) {
+  const options={theme:['light','dark','system'],language:languages,tone:tones,category:categories,exportFormat:['TXT','Markdown','JSON','DOCX','PDF','CSV']}
+  return {...Object.fromEntries(Object.entries(options).map(([key,values])=>[key,values.includes(data[key])?data[key]:defaults[key]])),
+    autosave:typeof data.autosave==='boolean'?data.autosave:defaults.autosave}
 }
 export function readReviews() {
   const raw = localStorage.getItem(key)
@@ -48,7 +68,9 @@ export function readReviews() {
 export function writeReviews(reviews) {
   localStorage.setItem(key,backupText(reviews))
 }
-export const backupText = reviews => JSON.stringify({schemaVersion:1,reviews},null,2)
+export const backupText = (reviews,preferences) => JSON.stringify({schemaVersion:1,reviews,...(preferences?{preferences:{
+  settings:cleanSettings(preferences.settings),templates:preferences.templates.map(({name,question})=>({name,question})),
+}}:{})},(key,value)=>/^(?:gemini_)?api[_-]?key$/i.test(key)?undefined:value,2)
 export function download(name, content, type='text/plain') {
   const url = URL.createObjectURL(new Blob([content],{type}))
   const link = document.createElement('a')
