@@ -1,0 +1,25 @@
+{
+  "name": "briefready-api",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev": "node --watch --env-file-if-exists=.env src/server.js",
+    "start": "node --env-file-if-exists=.env src/server.js",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@google/genai": "^1.34.0",
+    "express": "^5.1.0",
+    "helmet": "^8.1.0",
+    "cors": "^2.8.5",
+    "express-rate-limit": "^8.2.0",
+    "zod": "^4.1.13"
+  },
+  "devDependencies": {
+    "vitest": "^3.2.6",
+    "supertest": "^7.1.4"
+  }
+}
