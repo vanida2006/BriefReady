@@ -29,6 +29,7 @@ export function createApp({env=process.env,ai=createGemini(env),log=console.info
   app.use(express.json({limit:'50kb'}))
   app.post('/api/analyze',analyze(ai))
   app.post('/api/resolve',resolve(ai))
+  app.post('/api/scope',resolve(ai))
   app.post('/api/assist/:kind',assist(ai))
   app.use((_req,_res,next)=>next(new ApiError(404,'not_found','This API endpoint does not exist.')))
   app.use((error,_req,res,_next)=>{

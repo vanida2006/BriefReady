@@ -13,7 +13,7 @@ const definitions = {
   criteria: ['Suggest observable acceptance criteria for confirmed deliverables only. Include their IDs. Label all content as suggestions, never requirements.',z.object({entries:z.array(z.object({id:line,text:line})).max(18)})],
 }
 const input = z.object({text:textInput(6000),analysis:reviewInput,question:z.string().trim().max(500).optional(),
-  tone:z.enum(['Formal email','Friendly email','Short WhatsApp/chat']).optional(),questions:z.array(line).max(40).optional()}).strict()
+  tone:z.enum(['Professional','Formal email','Friendly email','Casual','Short WhatsApp/chat']).optional(),questions:z.array(line).max(40).optional()}).strict()
 export const assist = ai => async (req,res) => {
   const kind=req.params.kind
   if (!Object.hasOwn(definitions,kind)) throw new ApiError(404,'not_found','This AI feature does not exist.')
@@ -27,6 +27,8 @@ export const assist = ai => async (req,res) => {
     const [greeting,closing] = {
       'Formal email':['Hello,\n\nCould you please clarify the following questions about the project?','Thank you for your time.'],
       'Friendly email':['Hi!\n\nCould you help me clarify a few details about the project?','Thanks for your help!'],
+      'Professional':['Hello,\n\nI have a few questions to clarify the project brief.','Thank you.'],
+      'Casual':['Hey! Could you help with these project details?','Thanks!'],
       'Short WhatsApp/chat':['Hi! A few quick project questions:','Thanks!'],
     }[data.tone || 'Friendly email']
     const message=order.length?[greeting,order.map(index=>'• '+questions[index]).join('\n'),closing].join('\n\n'):'There are no open questions to include.'

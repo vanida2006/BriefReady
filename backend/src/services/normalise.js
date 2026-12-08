@@ -1,4 +1,4 @@
-import { fields, pending } from './canonicalFields.js'
+import { coreFields, fields, pending } from './canonicalFields.js'
 import { questionsFor } from './questions.js'
 import { verifyQuote, verifyRequirement } from './verifyQuotes.js'
 
@@ -12,6 +12,7 @@ export function analysisFrom(raw, original, offline = false) {
   const requirements = fields.flatMap((category, index) => {
     const entries = raw.requirements.filter(item=>item.category===category)
     const concrete = entries.filter(item=>item.status!=='missing')
+    if (!concrete.length && !coreFields.includes(category)) return []
     return (concrete.length ? concrete : [emptyField(category)]).map((entry, position)=>{
       const item = verifyRequirement({...entry,id:`r-${index}-${position}`,origin:'ai',needsReview:false},{original})
       return category==='budget' && (!item.verified || !hasBudgetAmount(item.quote) || item.status !== 'confirmed')
@@ -28,6 +29,8 @@ export function analysisFrom(raw, original, offline = false) {
     const evidence = verifyQuote(item.quote,original)
     return evidence ? [{...item,...evidence}] : []
   })
+  const confirmed=requirements.filter(item=>item.status==='confirmed')
   return {requirements,conflicts,vagueTerms,offline,questions:questionsFor(requirements,conflicts),
-    summary:requirements.find(item=>item.category==='project objective' && item.status==='confirmed')?.description || pending}
+    summary:confirmed.find(item=>item.category==='project objective')?.description ||
+      confirmed.find(item=>item.category==='deliverables')?.description || pending}
 }

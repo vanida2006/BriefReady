@@ -1,14 +1,14 @@
 import {z} from 'zod'
-import {replySchema,reviewInput,textInput} from '../ai/schemas.js'
+import {replySchema,reviewInput,textInput,outputLanguage} from '../ai/schemas.js'
 import {resolvePrompt} from '../ai/prompts.js'
 import {verifyQuote,verifyRequirement} from '../services/verifyQuotes.js'
 import {hasBudgetAmount} from '../services/normalise.js'
 import {questionsFor} from '../services/questions.js'
 
-const input = z.object({originalText:textInput(6000),analysis:reviewInput,reply:textInput(3000)}).strict()
+const input = z.object({originalText:textInput(6000),analysis:reviewInput,reply:textInput(3000),language:outputLanguage.default('English')}).strict()
 export const resolve = ai => async (req,res) => {
-  const {originalText,analysis,reply} = input.parse(req.body)
-  const raw = await ai.generate(resolvePrompt,{request:originalText,review:analysis,reply},replySchema)
+  const {originalText,analysis,reply,language} = input.parse(req.body)
+  const raw = await ai.generate(resolvePrompt+' Write explanations, titles, descriptions and questions in '+language+'. Keep quotes in the source language.',{request:originalText,review:analysis,reply},replySchema)
   const requirements = [...analysis.requirements]
   const seen = new Set()
   let unverifiedCount = 0
