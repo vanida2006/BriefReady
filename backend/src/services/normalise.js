@@ -16,7 +16,7 @@ export function analysisFrom(raw, original, offline = false, projectCategory) {
       (nontechnicalCategories.includes(projectCategory) && ['number of pages/screens','required features','technical constraints','hosting/maintenance'].includes(category)))) return []
     return (concrete.length ? concrete : [emptyField(category)]).map((entry, position)=>{
       const item = verifyRequirement({...entry,id:`r-${index}-${position}`,origin:'ai',needsReview:false},{original})
-      return category==='budget' && (!item.verified || !hasBudgetAmount(item.quote) || item.status !== 'confirmed')
+      return category==='budget' && (!item.verified || !hasBudgetAmount(item.quote))
         ? verifyRequirement({...item,...emptyField(category)},{original}) : item
     })
   })

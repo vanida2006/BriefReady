@@ -1,5 +1,5 @@
 import React,{useEffect,useRef,useState} from 'react'
-import {ArrowRight,Check,Clipboard,Download,FileText,Save,ScanText,X} from 'lucide-react'
+import {ArrowRight,Check,Clipboard,Download,FileText,Save,ScanText,X,Upload,Layers,MessageSquare,ListChecks,GitCompare,PanelLeft} from 'lucide-react'
 import {Status,labels} from './main.jsx'
 import {request} from './api.js'
 import {download} from './storage.js'
@@ -11,27 +11,31 @@ import {categories,defaults,snapshot,tones} from './projectTools.js'
 import {Readiness} from './projectPages.jsx'
 import {exportReport,reportSections} from './exports.js'
 import {Assistant,Misunderstanding} from './Assistant.jsx'
-import {Brand,Connection} from './publicPages.jsx'
+import {AIConnection} from './AIConnection.jsx'
 import {VoiceInput} from './VoiceInput.jsx'
 import {extractDocument} from './documents.js'
 
 const tabs=['Overview','Requirements','Missing decisions','Proof Mode','Vague terms','Conflicts','Readiness','Brief','Checklist','Questions','Reply & History','Scope changes','Misunderstanding preview','Versions','Ask AI']
-const sidebar=[['Project overview','Overview'],['Original request','Request'],['Requirements','Requirements'],['Proof Mode','Proof Mode'],['Contradictions','Conflicts'],
-  ['Vague terms','Vague terms'],['Missing decisions','Missing decisions'],['Client questions','Questions'],['Client replies','Reply & History'],['Project brief','Brief'],
-  ['Deliverables','Checklist'],['Readiness','Readiness'],['Scope changes','Scope changes'],['Misunderstanding preview','Misunderstanding preview'],
-  ['AI assistant','Ask AI'],['Version history','Versions'],['Export','Export']]
+const sidebar=[
+  ['Review',ScanText,[['Project overview','Overview'],['Original request','Request'],['Requirements','Requirements'],['Proof Mode','Proof Mode'],['Missing decisions','Missing decisions'],['Contradictions','Conflicts'],['Vague terms','Vague terms']]],
+  ['Clarify',MessageSquare,[['Client questions','Questions'],['Client replies','Reply & History'],['Misunderstanding preview','Misunderstanding preview'],['AI assistant','Ask AI']]],
+  ['Plan',ListChecks,[['Project brief','Brief'],['Deliverables','Checklist'],['Readiness','Readiness']]],
+  ['Manage',GitCompare,[['Scope changes','Scope changes'],['Version history','Versions'],['Export','Export']]],
+]
 const reportKinds=['Complete brief','Confirmed requirements','Unclear requirements','Missing decisions','Checklist','Client questions','Contradictions','Scope changes','Project summary']
 const clock = () => new Date().toISOString()
 const explicit = item => item.verified ? item.quoteSource==='reply'?'From client reply':'Verified from request' : item.origin==='manual'?'Added manually':'Not verified'
 
-function TextEvidence({text,items,selected}) {
+function TextEvidence({text,items,selected,onVague}) {
   const points=[...new Set([0,text.length,...items.flatMap(item=>[item.quoteStart,item.quoteEnd])])].sort((a,b)=>a-b)
   return <div className="source-text">{points.slice(0,-1).map((start,index)=>{
     const end=points[index+1]
     const matches=items.filter(item=>start>=item.quoteStart && end<=item.quoteEnd)
     const active=matches.find(item=>item.id===selected)
-    const item=active || matches.find(item=>item.status==='unclear') || matches[0]
-    return item?<mark key={start} data-selected={active?.id===selected && Boolean(active)} className={item.status}>{text.slice(start,end)}</mark>:
+    const item=active || matches.find(item=>item.vagueIndex!==undefined) || matches.find(item=>item.status==='unclear') || matches[0]
+    const highlighted=text.slice(start,end)
+    return item?<mark key={start} data-selected={active?.id===selected && Boolean(active)} className={item.status}>{onVague&&item.vagueIndex!==undefined
+      ?<button className="vague-phrase" title="Explain this phrase" onClick={()=>onVague(item.vagueIndex)}>{highlighted}</button>:highlighted}</mark>:
       <React.Fragment key={start}>{text.slice(start,end)}</React.Fragment>
   })}</div>
 }
@@ -47,6 +51,7 @@ function Copy({text,copy,children='Copy'}) {
 function Checklist({review,change,copy}) {
   const [undo,setUndo]=useState(null)
   const [filter,setFilter]=useState('All tasks')
+  const dragTask=useRef(null)
   const {checklist,analysis}=review
   const done=checklist.filter(item=>item.done).length
   const text=checklist.map(item=>(item.done?'[x] ':'[ ] ')+item.text).join('\n')
@@ -58,10 +63,18 @@ function Checklist({review,change,copy}) {
     ;[rows[index],rows[next]]=[rows[next],rows[index]]
     change({checklist:rows})
   }
+  function dropTask(target) {
+    const source=checklist.findIndex(item=>item.id===dragTask.current)
+    dragTask.current=null
+    if(source<0||source===target)return
+    const rows=[...checklist]
+    rows.splice(target,0,...rows.splice(source,1))
+    change({checklist:rows})
+  }
   return <><h2>Deliverables checklist</h2><p>{done} of {checklist.length} complete</p><progress aria-label="Checklist progress" max={checklist.length || 1} value={done}/>
     {checklist.length===0&&<p>No confirmed deliverables yet.</p>}
     <label>Status filter<select value={filter} onChange={e=>setFilter(e.target.value)}><option>All tasks</option><option>Open</option><option>Completed</option></select></label>
-    {checklist.map((item,index)=>filter==='All tasks'||item.done===(filter==='Completed')?<article className="detail-section" key={item.id}><div className="editor-row"><input type="checkbox" aria-label={'Complete deliverable '+(index+1)} checked={item.done} onChange={e=>edit(item.id,{done:e.target.checked})}/>
+    {checklist.map((item,index)=>filter==='All tasks'||item.done===(filter==='Completed')?<article className="detail-section" key={item.id} onDragOver={event=>{if(dragTask.current)event.preventDefault()}} onDrop={event=>{if(dragTask.current){event.preventDefault();dropTask(index)}}}><div className="editor-row"><span draggable onDragStart={event=>{dragTask.current=item.id;event.dataTransfer.setData('text/plain',item.id);event.dataTransfer.effectAllowed='move'}} onDragEnd={()=>{dragTask.current=null}} title="Drag to reorder" aria-hidden="true" className="task-grip">⠿</span><input type="checkbox" aria-label={'Complete deliverable '+(index+1)} checked={item.done} onChange={e=>edit(item.id,{done:e.target.checked})}/>
       <input aria-label={'Deliverable '+(index+1)} value={item.text} onChange={e=>edit(item.id,{text:e.target.value})}/>
       <button onClick={()=>{if(confirm('Delete this deliverable from the checklist?')){setUndo({item,index});change({checklist:checklist.filter(row=>row.id!==item.id)})}}}>Delete</button></div>
       <p className="muted">{analysis.requirements.find(row=>row.id===item.id)?.quote || 'Added manually'}</p>
@@ -80,23 +93,34 @@ function Questions({review,change,copy,settings,health}) {
   const [newQuestion,setNewQuestion]=useState('')
   const [rewrite,setRewrite]=useState(null)
   const [rewriting,setRewriting]=useState(false)
+  const [questionFilter,setQuestionFilter]=useState('All')
+  const [tone,setTone]=useState(settings.tone)
+  const [preview,setPreview]=useState('Email')
+  const greetings={Professional:'Could you clarify these points?',Formal:'Could you please confirm the following decisions?',Friendly:'Thanks for sharing the brief! Could you clarify a few things?',Casual:'Quick questions before we start:',Direct:'Please confirm:'}
+  const toneStyle=tone.startsWith('Formal')?'Formal':tone.startsWith('Friendly')?'Friendly':tone.startsWith('Short')?'Direct':tone
+  const draft=text?(preview==='Email'?'Subject: Questions about '+review.name+'\n\nHi,\n\n':'')+(greetings[toneStyle]||greetings.Professional)+'\n\n'+text.split('\n').map(line=>'• '+line).join('\n'):''
   async function regenerate(item) {
     if(rewriting)return
     setRewrite(null);setRewriting(true)
     try {
-      const result=await request('assist/rephrase',{text:review.originalText,analysis:review.analysis,question:item.text,tone:settings.tone,language:settings.language})
+      const result=await request('assist/rephrase',{text:review.originalText,analysis:review.analysis,question:item.text,tone,language:settings.language})
       setRewrite({id:item.id,text:result.question})
     } catch(failure){setRewrite({id:item.id,error:failure.message})}
     finally{setRewriting(false)}
   }
   function edit(id,patch) {change({questions:review.questions.map(row=>row.id===id?{...row,...patch}:row)})}
   return <><h2>Client questions</h2><div className="actions"><Copy text={text} copy={copy}>Copy all questions</Copy><button onClick={()=>download('briefready-questions.txt',text)}>Download questions</button></div>
+    <div className="question-controls"><label>Show questions<select value={questionFilter} onChange={event=>setQuestionFilter(event.target.value)}><option>All</option><option>Unanswered</option><option>Answered</option><option>High priority</option></select></label>
+    <label>Message tone<select value={tone} onChange={event=>setTone(event.target.value)}>{tones.map(item=><option key={item}>{item}</option>)}</select></label></div>
+    {draft&&<details className="message-preview"><summary>Preview a client message</summary><label>Message format<select value={preview} onChange={event=>setPreview(event.target.value)}><option>Email</option><option>Chat</option></select></label>
+      <pre>{draft}</pre><Copy text={draft} copy={copy}>Copy message</Copy></details>}
     <form className="editor-row" onSubmit={event=>{event.preventDefault();const text=newQuestion.trim();if(text&&!review.questions.some(row=>row.text.toLowerCase()===text.toLowerCase())){change({questions:[...review.questions,{id:crypto.randomUUID(),text,priority:'Medium',source:'manual'}]});setNewQuestion('')}}}>
       <input aria-label="New question" placeholder="Add a clarification question" maxLength={450} value={newQuestion} onChange={event=>setNewQuestion(event.target.value)}/><button disabled={!newQuestion.trim()}>Add question</button>
     </form>
     {review.questions.length===0&&<p>No open questions.</p>}
     {['High','Medium','Low'].map(priority=>{
-      const rows=review.questions.filter(item=>item.priority===priority)
+      const rows=review.questions.filter(item=>item.priority===priority&&(questionFilter==='All'||
+        (questionFilter==='Unanswered'&&!item.answered)||(questionFilter==='Answered'&&item.answered)||(questionFilter==='High priority'&&priority==='High')))
       return rows.length>0&&<section key={priority}><h3>{priority} priority</h3>{rows.map(item=><div className="question" key={item.id}><div className="editor-row">
         <textarea rows="2" aria-label={priority+' priority question'} value={item.text} onChange={event=>edit(item.id,{text:event.target.value})}/><Copy text={item.text} copy={copy}/></div>
         <small>Source · {review.analysis.requirements.find(row=>row.id===item.source)?.title || ({manual:'Added manually',template:'Project template'}[item.source] || 'Contradiction')}</small>
@@ -142,13 +166,15 @@ function Assist({review,change,copy,defaultTone}) {
     </article>)}</>
 }
 
-export function Workspace({review,update,save,health,notify,settings=defaults,projects=[],openProject,section}) {
+export function Workspace({review,update,save,health,aiReason,checkAI,notify,settings=defaults,projects=[],openProject,section,saveStatus}) {
   const [draft,setDraft]=useState(review.originalText)
   const [editing,setEditing]=useState(!review.analysis)
   const [tab,setTab]=useState('Overview')
   const [pane,setPane]=useState('Request')
   const [filter,setFilter]=useState('')
   const [selected,setSelected]=useState(null)
+  const [citation,setCitation]=useState(null)
+  const [vagueDetail,setVagueDetail]=useState(null)
   const [drawer,setDrawer]=useState(null)
   const [busy,setBusy]=useState(false)
   const [elapsed,setElapsed]=useState(0)
@@ -166,14 +192,19 @@ export function Workspace({review,update,save,health,notify,settings=defaults,pr
   const [briefFuture,setBriefFuture]=useState([])
   const briefField=useRef(null)
   const [uploading,setUploading]=useState(false)
+  const [dragging,setDragging]=useState(false)
+  const [uploaded,setUploaded]=useState(null)
+  const [table,setTable]=useState(false)
   const [exporting,setExporting]=useState(false)
   const [search,setSearch]=useState('')
   const [sidebarOpen,setSidebarOpen]=useState(true)
   const [assistantOpen,setAssistantOpen]=useState(false)
   const [focus,setFocus]=useState(false)
+  const [sourceWidth,setSourceWidth]=useState(40)
   const localMode=['unconfigured','unavailable','rate_limited','unreachable'].includes(health)
   const proof=useRef(null)
   const dialog=useRef(null)
+  const vagueDialog=useRef(null)
   const alive=useRef(true)
   const {analysis,brief}=review
   useEffect(()=>{alive.current=true;return ()=>{alive.current=false}},[])
@@ -194,14 +225,15 @@ export function Workspace({review,update,save,health,notify,settings=defaults,pr
     const {input,key}=selected
     const value=brief[key]
     let {selectionStart:start,selectionEnd:end}=input
-    if(kind!=='bold'){
+    if(kind!=='bold'&&kind!=='italic'){
       start=value.lastIndexOf('\n',Math.max(-1,start-1))+1
       const lineEnd=value.indexOf('\n',end)
       if(lineEnd>=0)end=lineEnd
       else end=value.length
     }
     const selection=value.slice(start,end)
-    const replacement=kind==='bold'?'**'+(selection||'text')+'**':
+    const marker=kind==='bold'?'**':kind==='italic'?'*':''
+    const replacement=marker?marker+(selection||'text')+marker:
       selection.split('\n').map((line,index)=>(kind==='numbered'?(index+1)+'. ':'- ')+line).join('\n')
     editBrief({...brief,[key]:value.slice(0,start)+replacement+value.slice(end)})
     requestAnimationFrame(()=>{input.focus();input.setSelectionRange(start,start+replacement.length)})
@@ -225,12 +257,15 @@ export function Workspace({review,update,save,health,notify,settings=defaults,pr
   async function upload(event) {
     const file=event.target.files[0]
     event.target.value=''
-    if(!file)return
+    return loadFile(file)
+  }
+  async function loadFile(file) {
+    if(!file||uploading||busy)return
     setUploading(true);setError('')
     try {
       const content=await extractDocument(file)
       if(alive.current){
-        setRequest(content);setError(content.length>6000?'The extracted text exceeds 6,000 characters. Trim it before analysis.':'')
+        setRequest(content);setUploaded(file.name);setError(content.length>6000?'The extracted text exceeds 6,000 characters. Trim it before analysis.':'')
         notify('Document text is ready to review.')
       }
     } catch(failure){setError(failure.message || 'The text file could not be read.')}
@@ -380,20 +415,37 @@ export function Workspace({review,update,save,health,notify,settings=defaults,pr
     finally {if(alive.current)setReplyBusy(false)}
   }
   function decide(entry,accepted) {
-    const changeHistory=review.changeHistory.map(item=>item.id===entry.id?{...item,state:accepted?'accepted':'rejected'}:item)
+    const edited=entry.proposedEdit?.trim()
+    const changeHistory=review.changeHistory.map(item=>item.id===entry.id?{...item,state:accepted?'accepted':'rejected',...(accepted&&edited?{after:edited}:{} )}:item)
     if(!accepted){change({changeHistory});return}
     const old=analysis.requirements.find(item=>item.id===entry.targetId)
     if (old && old.description!==entry.before && !confirm('This requirement has changed since the reply. Apply the proposed value?')) return
-    const candidate={...entry.candidate,needsReview:false}
+    const candidate=edited?{...entry.candidate,description:edited,origin:'manual',verified:false,quote:null,quoteSource:null,quoteStart:null,quoteEnd:null,replyId:null,needsReview:false}:
+      {...entry.candidate,needsReview:false}
     if(entry.operation==='remove'&&!old){notify('This requirement has already been removed.');return}
     const requirements=entry.operation==='remove'?analysis.requirements.filter(item=>item.id!==old.id):
       old?analysis.requirements.map(item=>item.id===old.id?candidate:item):[...analysis.requirements,candidate]
     updateAnalysis({...analysis,requirements},
       {changeHistory,versions:[...(review.versions||[]),snapshot(review,'Before approved change')]})
   }
+  function editProposal(entry) {
+    const wording=prompt('Edit the proposed requirement before approving it. An edited requirement is recorded as a manual decision.',entry.proposedEdit||entry.after)?.trim()
+    if(!wording)return
+    change({changeHistory:review.changeHistory.map(item=>item.id===entry.id?{...item,proposedEdit:wording.slice(0,500)}:item)})
+  }
   const evidence=analysis?.requirements.filter(item=>item.verified && item.quoteSource==='original') || []
+  const vagueEvidence=analysis?.vagueTerms.map((item,index)=>({...item,id:'vague-'+index,status:'unclear',vagueIndex:index})) || []
+  if(citation?.quoteSource==='original')evidence.push(citation)
   const conflictEvidence=analysis?.conflicts.flatMap(item=>['first','second'].map(key=>({...item[key],id:item.id+'-'+key,status:'unclear'}))) || []
-  const selectedReply=analysis?.requirements.find(item=>item.id===selected && item.quoteSource==='reply')
+  const selectedReply=citation?.id===selected&&citation?.quoteSource==='reply'?citation:
+    analysis?.requirements.find(item=>item.id===selected && item.quoteSource==='reply')
+  function openCitation(quote) {
+    const original=quote.source==='original'
+    const source=original?review.originalText:review.replies.find(reply=>reply.id===quote.source)?.text
+    if(!source || source.slice(quote.quoteStart,quote.quoteEnd)!==quote.quote){notify('This citation is not available in the current source.');return}
+    setCitation({...quote,id:'assistant-citation',status:'unclear',quoteSource:original?'original':'reply',replyId:original?null:quote.source})
+    showProof({id:'assistant-citation'})
+  }
   const proofRows=analysis?.requirements.filter(item=>item.verified) || []
   const proofIndex=proofRows.findIndex(item=>item.id===drawer?.id)
   const pendingConflicts=review.changeHistory.filter(item=>item.state==='pending'&&item.candidate?.conflictsWithPrevious)
@@ -402,44 +454,48 @@ export function Workspace({review,update,save,health,notify,settings=defaults,pr
     if ((event.ctrlKey||event.metaKey)&&event.key==='Enter'&&editing) {event.preventDefault();analyze(localMode)}
   }}>
     <div className="workspace-heading"><div><p className="eyebrow">Project brief review</p><h1>Review workspace</h1></div><ol className="stepper" aria-label="Review progress">{['Paste','Review','Resolve','Export'].map((step,index)=><li key={step} className={index===(tab==='Reply & History'?2:tab==='Brief'?3:analysis?1:0)?'current':''}>{step}</li>)}</ol></div>
-    <div className="workspace-controls"><Connection status={health}/><div className="actions">
+    <div className="workspace-controls"><div className="actions"><AIConnection status={health} reason={aiReason} check={checkAI} initialOpen={section==='connection'}/><small role="status">{saveStatus}</small></div><div className="actions">
       <label className="workspace-project-select">Switch project<select value={review.id} disabled={busy||replyBusy} onChange={event=>openProject?.(projects.find(row=>row.id===event.target.value))}>
         {!projects.some(row=>row.id===review.id)&&<option value={review.id}>{review.name || 'Current draft'}</option>}{projects.filter(row=>!row.archived||row.id===review.id).map(row=><option key={row.id} value={row.id}>{row.name}</option>)}</select></label>
       {analysis&&<><button aria-pressed={focus} onClick={()=>{setFocus(!focus);setPane('Results')}}>{focus?'Exit editor focus':'Focus editor'}</button>
-      <button aria-pressed={assistantOpen} onClick={()=>{setAssistantOpen(!assistantOpen);if(tab==='Ask AI')goto('Overview')}}>Assistant panel</button></>}
+      <button aria-pressed={assistantOpen} onClick={()=>{setAssistantOpen(!assistantOpen);if(tab==='Ask AI')goto('Overview')}}>Assistant panel</button>
+      {!focus&&<details className="panel-layout"><summary>Panel layout</summary><label>Source width<input type="range" min="26" max="55" value={sourceWidth} onChange={event=>setSourceWidth(Number(event.target.value))}/></label></details>}</>}
     </div></div>
     <div className="pane-switch" aria-label="Workspace pane"><button aria-pressed={pane==='Request'} onClick={()=>{setFocus(false);setPane('Request')}}>Request</button><button aria-pressed={pane==='Results'} onClick={()=>setPane('Results')}>Results</button></div>
     <div className={['workbench-shell',!sidebarOpen?'collapsed':'',assistantOpen&&analysis?'assistant-open':'',focus?'focus':''].filter(Boolean).join(' ')}>
-    <nav className="workbench-nav" aria-label="Workspace navigation"><button aria-label={sidebarOpen?'Collapse workspace sidebar':'Expand workspace sidebar'} aria-expanded={sidebarOpen} onClick={()=>setSidebarOpen(!sidebarOpen)}>{sidebarOpen?'Hide menu':'☰'}</button>
-      {sidebarOpen&&sidebar.map(([label,target])=><button key={label} disabled={(target!=='Request'&&!analysis)||busy||replyBusy} aria-current={tab===target?'page':undefined} onClick={()=>activate(target)}>{label}</button>)}
+    <nav className="workbench-nav" aria-label="Workspace navigation"><button aria-label={sidebarOpen?'Collapse workspace sidebar':'Expand workspace sidebar'} aria-expanded={sidebarOpen} onClick={()=>setSidebarOpen(!sidebarOpen)}><PanelLeft size={16}/>{sidebarOpen?'Workspace menu':''}</button>
+      {sidebarOpen&&sidebar.map(([group,Icon,items])=><section className="nav-group" key={group}><h3>{group}</h3>{items.map(([label,target])=><button key={label} title={label} disabled={(target!=='Request'&&!analysis)||busy||replyBusy} aria-current={tab===target?'page':undefined} onClick={()=>activate(target)}><Icon size={14} aria-hidden="true"/>{label}</button>)}</section>)}
     </nav>
     <div className="workbench-content">
-    <div className="workspace-grid" data-pane={pane}>
+    <div className="workspace-grid" data-pane={pane} style={{'--source-width':sourceWidth+'%'}}>
       <section className="panel request-pane" aria-label="Client request">
         <div className="section-heading"><h2>Client request</h2>{originalVisible&&<button disabled={replyBusy} onClick={()=>setEditing(true)}>Edit</button>}</div>
         <div className="project-filters review-fields"><label>Project name<input value={review.name} maxLength={100} disabled={busy||replyBusy} onChange={event=>change({name:event.target.value})}/></label>
           <label>Project category<select value={review.category || settings.category} disabled={busy||replyBusy} onChange={event=>change({category:event.target.value,categoryInferred:false})}>{[...new Set([...categories,review.category || settings.category])].map(category=><option key={category}>{category}</option>)}</select>{review.categoryInferred&&<small>AI-inferred category</small>}</label></div>
         {editing&&<><label htmlFor="client-request">Paste the project request</label><textarea id="client-request" rows="10" value={draft} disabled={busy} onChange={event=>setRequest(event.target.value)} placeholder="Paste a message, email or project description…"/>
           <div className="request-meta"><span>{draft.length.toLocaleString()} / 6,000 characters · {draft.trim().split(/\s+/u).filter(Boolean).length} words</span><button className="subtle" disabled={!draft || busy} onClick={()=>{if(confirm('Clear the current request draft?')){setRequest('');setError('')}}}>Clear</button></div>
-          <div className="actions"><button disabled={busy||uploading} onClick={paste}>Paste from clipboard</button><label className="button import-label">Upload document<input type="file" accept=".txt,.md,.pdf,.docx" disabled={busy||uploading} onChange={upload}/></label><VoiceInput disabled={busy||uploading} append={text=>{if(text)setRequest([draft,text].filter(Boolean).join(' '))}}/></div>
+          <div className="actions"><button disabled={busy||uploading} onClick={paste}>Paste from clipboard</button><VoiceInput disabled={busy||uploading} append={text=>{if(text)setRequest([draft,text].filter(Boolean).join(' '))}}/></div>
+          <div className="upload-zone" data-drag={dragging} onDragOver={event=>{if(event.dataTransfer.types.includes('Files')){event.preventDefault();if(!busy&&!uploading)setDragging(true)}}} onDragLeave={()=>setDragging(false)} onDrop={event=>{event.preventDefault();setDragging(false);if(event.dataTransfer.files.length>1){setError('Drop one document at a time.');return}loadFile(event.dataTransfer.files[0])}}>
+            <Upload size={20} aria-hidden="true"/><label className="button import-label">Upload document<input type="file" accept=".txt,.md,.pdf,.docx" disabled={busy||uploading} onChange={upload}/></label>
+            <small>{uploaded||'Drop a PDF, DOCX, TXT or Markdown file · 8 MB maximum'}</small>{uploaded&&<button disabled={busy||uploading} onClick={()=>{if(confirm('Remove the uploaded document and clear its draft text?')){setRequest('');setUploaded(null);setError('')}}}>Remove file</button>}
+          </div>
           {uploading&&<p role="status">Extracting document text…</p>}
           <label>Load Example<select value="" disabled={busy} onChange={event=>{setRequest(examples[Number(event.target.value)][1]);setError('')}}><option value="" disabled>Choose a project request</option>{examples.map(([name],index)=><option value={index} key={name}>{name}</option>)}</select></label>
           <div className="actions"><button className="primary" disabled={busy||replyBusy||uploading} onClick={()=>analyze(localMode)}>{localMode?'Analyse Locally':'Review Request'} <ArrowRight size={17}/></button>{analysis&&<button onClick={()=>{setDraft(review.originalText);setEditing(false);setError('')}}>Cancel edit</button>}</div>
           <small>Ctrl/Cmd + Enter to review</small>
-          {health!=='ready'&&<p className="muted" role="status">{health==='waking'?'Checking Gemini connectivity.':'Gemini is currently unavailable. Limited offline review is available.'}</p>}
           {health==='waking'&&!error&&<button onClick={()=>analyze(true)} disabled={busy||uploading}>Use limited offline analysis</button>}
           <ErrorBanner error={error} onRetry={()=>analyze(localMode)} offline={localMode?undefined:()=>analyze(true)}/></>}
         {originalVisible&&<><p className="muted">Proof Mode checks that the words exist. Review what each quote means in context.</p>
           <div className="legend"><Status status="confirmed"/><Status status="unclear"/></div>
           <div ref={proof} tabIndex={0} aria-label="Highlighted source evidence">
-            <TextEvidence text={review.originalText} items={[...evidence,...conflictEvidence]} selected={selected}/>
+            <TextEvidence text={review.originalText} items={[...evidence,...conflictEvidence,...vagueEvidence]} selected={selected} onVague={index=>{setVagueDetail(analysis.vagueTerms[index]);vagueDialog.current.showModal()}}/>
             {selectedReply&&<><h3>Client reply evidence</h3><TextEvidence text={review.replies.find(item=>item.id===selectedReply.replyId)?.text || ''} items={[selectedReply]} selected={selected}/></>}
           </div></>}
       </section>
       <section className="panel result-pane" aria-label="Review results">
-        {busy?<div className="empty" role="status"><Brand link={false}/><div className="spinner"/><h2>Analysing your request… ({elapsed}s)</h2><p>The server may take up to a minute to wake up.</p><div className="skeleton"/><div className="skeleton short"/></div>:
+        {busy?<div className="empty" role="status"><div className="analysis-orbit" aria-hidden="true"><ScanText size={24}/></div><h2>Analysing your request… ({elapsed}s)</h2><p>BriefReady is preparing the requirements and checking their quotations.</p><div className="skeleton"/><div className="skeleton short"/></div>:
           !analysis?<div className="empty"><FileText size={46} aria-hidden="true"/><h2>Your review starts here</h2><p>Paste a client request or load an example.</p><button onClick={()=>{setPane('Request');setRequest(examples[0][1]);document.getElementById('client-request')?.focus()}}>Load bakery example</button></div>:<>
-          <div className="result-header"><h2>Review results</h2>{analysis.offline?<><p className="offline-label">Limited rule-based analysis – Gemini AI is currently unavailable.</p><button disabled={busy||replyBusy} onClick={()=>analyze(false)}>Retry with Gemini</button>{!editing&&<ErrorBanner error={error} onRetry={()=>analyze(false)}/>}</>:<p className="muted">Gemini AI analysis</p>}
+          <div className="result-header"><h2>Review results</h2>{analysis.offline?<><p className="offline-label">Limited local analysis</p><button disabled={busy||replyBusy} onClick={()=>analyze(false)}>Retry with Gemini</button>{!editing&&<ErrorBanner error={error} onRetry={()=>analyze(false)}/>}</>:<p className="muted">Gemini AI analysis</p>}
             {analysis.language&&analysis.language!=='English'&&<p className="muted">Explanations in {analysis.language} · Evidence in the original language</p>}
             <div className="counts">{Object.keys(labels).map(status=><button key={status} aria-pressed={tab==='Requirements'&&filter===status} onClick={()=>{setFilter(filter===status&&tab==='Requirements'?'':status);goto('Requirements')}}><Status status={status}/><strong>{analysis.requirements.filter(item=>item.status===status).length}</strong></button>)}</div>
           </div>
@@ -447,17 +503,17 @@ export function Workspace({review,update,save,health,notify,settings=defaults,pr
           <div className="result-content">
             {tab==='Overview'&&<><h2>Project summary</h2><p>{analysis.summary}</p><Readiness review={review}/><div className="actions"><button onClick={()=>goto('Requirements')}><ScanText size={17}/> Inspect requirements</button><button onClick={()=>goto('Questions')}>Review client questions</button></div></>}
             {['Requirements','Missing decisions','Proof Mode'].includes(tab)&&<><div className="section-heading"><h2>{tab}</h2>{tab==='Requirements'&&<button disabled={replyBusy} onClick={()=>setDrawer({id:crypto.randomUUID(),category:fields[0],title:'',description:'',status:'unclear',origin:'manual',explanation:'Added manually.',verified:false})}>Add requirement</button>}</div>
-              <div className="requirement-tools"><label>Search requirements<input type="search" value={search} onChange={event=>setSearch(event.target.value)}/></label>{tab==='Requirements'&&<label>Filter by status<select value={filter} onChange={event=>setFilter(event.target.value)}><option value="">All statuses</option>{Object.entries(labels).map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label>}</div>
-              {analysis.requirements.filter(item=>(tab==='Missing decisions'?item.status==='missing':tab==='Proof Mode'?item.verified:!filter||item.status===filter)&&[item.title,item.category,item.description,item.quote].join(' ').toLowerCase().includes(search.toLowerCase())).map(item=><button className="requirement" key={item.id} onClick={()=>{setDrawer(item);if(item.verified){setSelected(item.id);setFocus(false)}}}>
+              <div className="requirement-tools"><label>Search requirements<input type="search" value={search} onChange={event=>setSearch(event.target.value)}/></label>{tab==='Requirements'&&<label>Filter by status<select value={filter} onChange={event=>setFilter(event.target.value)}><option value="">All statuses</option>{Object.entries(labels).map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label>}<button aria-pressed={table} onClick={()=>setTable(!table)}><Layers size={14}/>{table?'Detailed view':'Compact view'}</button></div>
+              {analysis.requirements.filter(item=>(tab==='Missing decisions'?item.status==='missing':tab==='Proof Mode'?item.verified:!filter||item.status===filter)&&[item.title,item.category,item.description,item.quote].join(' ').toLowerCase().includes(search.toLowerCase())).map(item=><button className={'requirement'+(table?' compact-requirement':'')} key={item.id} onFocus={()=>{if(tab==='Proof Mode'&&item.verified)setSelected(item.id)}} onPointerEnter={()=>{if(tab==='Proof Mode'&&item.verified)setSelected(item.id)}} onClick={()=>{setDrawer(item);if(item.verified){setSelected(item.id);setFocus(false)}}}>
                 <Status status={item.status}/><strong>{item.title}</strong><span>{item.status==='missing'?pending:item.description}</span>
                 {tab==='Missing decisions'&&<small>{item.explanation} · {review.questions.find(row=>row.source===item.id)?.priority||'Medium'} priority</small>}{item.quote&&<code>{item.quote}</code>}{item.status!=='missing'&&<span className="pill">{explicit(item)}</span>}</button>)}</>}
             {tab==='Readiness'&&<Readiness review={review} onBlocker={()=>goto('Missing decisions')}/>}
             {tab==='Misunderstanding preview'&&<Misunderstanding review={review} language={settings.language}/>}
-            {tab==='Vague terms'&&<><h2>Vague terms</h2>{!analysis.vagueTerms.length&&<p>No vague terms were found.</p>}{analysis.vagueTerms.map((item,index)=><article className="detail-section" key={index}><h3>{item.quote}</h3><p>{item.explanation}</p>{item.possibilities.length>0&&<details><summary>Misunderstanding preview</summary><p>Hypothetical outcomes</p><ul>{item.possibilities.map((value,i)=><li key={i}>{value}</li>)}</ul><p>The choice can change the work and deliverables. Confirm which option the client means.</p></details>}<p>{item.question}</p></article>)}</>}
+            {tab==='Vague terms'&&<><h2>Vague terms</h2>{!analysis.vagueTerms.length&&<p>No vague terms were found.</p>}{analysis.vagueTerms.map((item,index)=><article className="detail-section" id={'vague-term-'+index} key={index}><h3>{item.quote}</h3><p>{item.explanation}</p>{item.possibilities.length>0&&<details><summary>Misunderstanding preview</summary><p>Hypothetical outcomes</p><ul>{item.possibilities.map((value,i)=><li key={i}>{value}</li>)}</ul><p>The choice can change the work and deliverables. Confirm which option the client means.</p></details>}<p>{item.question}</p></article>)}</>}
             {tab==='Conflicts'&&<><h2>Contradictions</h2>{!analysis.conflicts.length&&!pendingConflicts.length&&<p>No contradictions were found.</p>}
               {pendingConflicts.map(item=><article key={item.id} className="detail-section diff-modified"><h3>Conflicting client reply</h3><div className="compare-grid"><div><strong>Previous evidence</strong><blockquote>{item.oldQuote || item.before}</blockquote></div><div><strong>Client reply</strong><blockquote>{item.quote}</blockquote></div></div><p>Impact priority · High</p><button onClick={()=>goto(item.scope?'Scope changes':'Reply & History')}>Review proposed change</button></article>)}
               {analysis.conflicts.map(item=><article className="detail-section" key={item.id}><h3>{item.resolved?'Resolved contradiction':'Conflicting instructions'}</h3>
-                {['first','second'].map(key=><button className="quote-button" key={key} onClick={()=>showProof({id:item.id+'-'+key})}><code>{item[key].quote}</code> <span className="pill">Verified</span></button>)}
+                <div className="compare-grid conflict-columns">{['first','second'].map(key=><button className="quote-button" key={key} onClick={()=>showProof({id:item.id+'-'+key})}><code>{item[key].quote}</code> <span className="pill">Verified</span></button>)}</div>
                 <p>{item.explanation}</p><p><strong>{item.question}</strong></p><p>Impact priority · {item.severity || 'High'}</p>{item.impact&&<p>{item.impact}</p>}{!item.resolved&&<button onClick={()=>{const decision=prompt('Record the client-approved decision for this conflict.')?.trim();if(decision)updateAnalysis({...analysis,conflicts:analysis.conflicts.map(row=>row.id===item.id?{...row,resolved:true,decision}:row)})}}>Record resolution</button>}{item.decision&&<p>Manual resolution · {item.decision}</p>}</article>)}</>}
             {tab==='Brief'&&<><div className="section-heading"><h2>Editable brief</h2><button onClick={()=>{if(confirm('Replace text edits in all brief sections with the generated version?')){
               setBriefPast([...briefPast,brief]);setBriefFuture([]);change({brief:makeBrief(analysis,review.name),manualSections:[],hiddenSections:[]})
@@ -467,7 +523,8 @@ export function Workspace({review,update,save,health,notify,settings=defaults,pr
                 <button onClick={()=>{const name=prompt('Add a section heading')?.trim().slice(0,80);if(name&&!Object.hasOwn(brief,name)){
                   setBriefPast([...briefPast,brief]);change({brief:{...brief,[name]:''},hiddenSections:(review.hiddenSections || []).filter(key=>key!==name)})
                 }}}>Add heading</button>
-                <button onClick={()=>formatBrief('bold')}>Bold</button><button onClick={()=>formatBrief('bullets')}>Bullet list</button><button onClick={()=>formatBrief('numbered')}>Numbered list</button></div>
+                <button onClick={()=>formatBrief('bold')}>Bold</button><button onClick={()=>formatBrief('italic')}>Italic</button><button onClick={()=>formatBrief('bullets')}>Bullet list</button><button onClick={()=>formatBrief('numbered')}>Numbered list</button></div>
+              <details className="brief-outline"><summary>Document outline</summary><div className="actions">{Object.keys(brief).map((heading,index)=><button key={heading} onClick={()=>document.getElementById('brief-section-'+index)?.focus()}>{heading}</button>)}</div></details>
               {Object.entries(brief).map(([label,value],index)=><div key={label} className="brief-section"><div className="section-heading"><label htmlFor={'brief-section-'+index}>{label}</label>
                 {index>0&&<div className="section-tools">{review.manualSections?.includes(label)&&<small>Edited by you</small>}<button disabled={index===1} aria-label={'Move '+label+' up'} onClick={()=>moveSection(index,-1)}>↑</button><button disabled={index===Object.keys(brief).length-1} aria-label={'Move '+label+' down'} onClick={()=>moveSection(index,1)}>↓</button>
                   <button aria-label={'Delete '+label+' section'} onClick={()=>{if(confirm('Delete the '+label+' section?')){setBriefPast([...briefPast,brief]);setBriefFuture([]);change({brief:Object.fromEntries(Object.entries(brief).filter(([key])=>key!==label)),hiddenSections:[...(review.hiddenSections||[]),label]})}}}><X size={14}/></button></div>}</div>
@@ -479,8 +536,9 @@ export function Workspace({review,update,save,health,notify,settings=defaults,pr
               {editing&&<p>Finish editing the original request before applying a reply.</p>}{replyBusy&&<p role="status">Checking the client reply…</p>}<ErrorBanner error={replyError} onRetry={()=>submitReply()}/>
               {[...review.changeHistory].reverse().map(item=><article className="detail-section" key={item.id}><h3>{item.state==='pending'?'Needs your review':item.state==='rejected'?'Rejected change':item.newStatus==='confirmed'&&item.oldStatus!=='confirmed'?'Newly confirmed':'Updated requirement'}</h3>
                 <p>{item.before} → {item.after}</p><p>{labels[item.oldStatus]} → {labels[item.newStatus]}</p>{item.oldQuote&&<blockquote>{item.oldQuote}</blockquote>}<blockquote>{item.quote}</blockquote><span className="pill">From client reply</span>
-                {item.state==='pending'&&<div className="actions"><button disabled={replyBusy} onClick={()=>decide(item,true)}>Accept change</button><button disabled={replyBusy} onClick={()=>decide(item,false)}>Reject change</button></div>}</article>)}
-              {review.replies.length>0&&<details><summary>Saved client replies ({review.replies.length})</summary>{review.replies.map(item=><blockquote key={item.id}>{item.text}</blockquote>)}</details>}</>}
+                {item.state==='pending'&&<>{item.proposedEdit&&<p>Manual proposal · {item.proposedEdit}</p>}<div className="actions"><button disabled={replyBusy} onClick={()=>decide(item,true)}>Accept change</button><button disabled={replyBusy} onClick={()=>decide(item,false)}>Reject change</button>
+                {item.operation!=='remove'&&<button disabled={replyBusy} onClick={()=>editProposal(item)}>Edit proposal</button>}</div></>}</article>)}
+              {review.replies.length>0&&<details><summary>Saved client replies ({review.replies.length})</summary><ol className="reply-timeline">{review.replies.map(item=><li key={item.id}>{item.date&&<small>{new Date(item.date).toLocaleString()}</small>}<blockquote>{item.text}</blockquote></li>)}</ol></details>}</>}
             {tab==='Scope changes'&&<><h2>Scope changes</h2><p>Compare a baseline with a new client message. Every proposed scope change requires approval.</p>
               <label>Agreed baseline<select value={baselineId} disabled={replyBusy||!!review.lockedBaseline} onChange={event=>setBaselineId(event.target.value)}><option value="">Current brief</option>{(review.versions || []).filter(row=>row.data.analysis).map(row=><option key={row.id} value={row.id}>{row.label}</option>)}</select></label>
               <button disabled={replyBusy} onClick={()=>{if(review.lockedBaseline){change({lockedBaseline:null},true);return}const version=baselineId?null:snapshot(review,'Agreed baseline');const id=version?.id || baselineId;setBaselineId(id);change({lockedBaseline:id,...(version?{versions:[...(review.versions || []),version]}:{})},true)}}>{review.lockedBaseline?'Unlock baseline':'Lock baseline'}</button>
@@ -499,18 +557,19 @@ export function Workspace({review,update,save,health,notify,settings=defaults,pr
               <button onClick={()=>{change({versions:[...(review.versions || []),snapshot(review,versionName.trim()||'Version '+((review.versions?.length || 0)+1))]},true);setVersionName('')}}>Save version</button>
               {(review.versions || []).map((item,index)=><details className="detail-section" key={item.id}><summary>Version {index+1} · {item.label} · {new Date(item.date).toLocaleString()}</summary>
                 <ul>{item.data.analysis?.requirements.map(row=><li key={row.id}>{row.title} · {labels[row.status]}</li>)}</ul></details>)}</>}
-            {tab==='Ask AI'&&<><Assistant review={review} change={change} copy={copy} language={settings.language}/><details><summary>AI drafting tools</summary><Assist review={review} change={change} copy={copy} defaultTone={settings.tone}/></details></>}
+            {tab==='Ask AI'&&<><Assistant review={review} change={change} copy={copy} language={settings.language} onCitation={openCitation}/><details><summary>AI drafting tools</summary><Assist review={review} change={change} copy={copy} defaultTone={settings.tone}/></details></>}
           </div>
           <div className="result-actions actions"><Copy text={briefText(brief)} copy={copy}>Copy brief</Copy>
             <div className="export-control"><button disabled={exporting} aria-expanded={downloadOpen} onClick={()=>setDownloadOpen(!downloadOpen)}><Download size={17}/> {exporting?'Preparing export…':'Download'}</button>
               {downloadOpen&&<div className="export-menu"><label htmlFor="report-kind">Report</label><select id="report-kind" value={reportKind} onChange={event=>setReportKind(event.target.value)}>{reportKinds.map(kind=><option key={kind}>{kind}</option>)}</select><label htmlFor="report-format">Format</label><select id="report-format" value={format} onChange={event=>setFormat(event.target.value)}>{['TXT','Markdown','JSON','CSV','DOCX','PDF'].map(value=><option key={value}>{value}</option>)}</select>
-                <button onClick={async()=>{setDownloadOpen(false);setExporting(true);try{await exportReport(review,reportKind,format)}catch{notify('Export failed. Try another format.')}finally{setExporting(false)}}}>Export report</button></div>}</div>
+                <details className="export-preview"><summary>Preview report</summary>{reportSections(review,reportKind).slice(0,4).map(([heading,body],index)=><p key={index}><strong>{heading}</strong><br/>{String(body).slice(0,150)}</p>)}</details>
+                <button onClick={async()=>{setDownloadOpen(false);setExporting(true);try{await exportReport(review,reportKind,format);notify(format+' report downloaded.')}catch{notify('Export failed. Try another format.')}finally{setExporting(false)}}}>Export report</button></div>}</div>
             <button className="primary" onClick={()=>save(review,true)}><Save size={17}/> Save</button></div>
         </>}
       </section>
     </div>
     </div>
-    {assistantOpen&&analysis&&<aside className="workbench-extra" aria-label="Project assistant panel"><Readiness review={review} onBlocker={()=>goto('Missing decisions')}/><Assistant review={review} change={change} copy={copy} language={settings.language}/></aside>}
+    {assistantOpen&&analysis&&<aside className="workbench-extra" aria-label="Project assistant panel"><Readiness review={review} onBlocker={()=>goto('Missing decisions')}/><Assistant review={review} change={change} copy={copy} language={settings.language} onCitation={openCitation}/></aside>}
     </div>
     <nav className="mobile-tabs" aria-label="Mobile workspace">{['Request','Results','Brief','Questions'].map(label=><button key={label} aria-current={(label==='Request'?pane==='Request':pane==='Results'&&(label==='Results'?!['Brief','Questions'].includes(tab):tab===label))?'page':undefined}
       onClick={()=>label==='Request'?setPane('Request'):goto(label)}>{label}</button>)}</nav>
@@ -527,6 +586,9 @@ export function Workspace({review,update,save,health,notify,settings=defaults,pr
         <label>Manual note<textarea maxLength={500} rows="2" value={drawer.note || ''} onChange={event=>setDrawer({...drawer,note:event.target.value})}/></label>
         <label>Change status<select value={drawer.status} onChange={event=>setDrawer({...drawer,status:event.target.value})}>{Object.entries(labels).map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label>
         <div className="actions"><button className="primary" disabled={replyBusy} onClick={()=>editItem(drawer)}>Save requirement</button>{analysis?.requirements.some(item=>item.id===drawer.id)&&<button className="danger" disabled={replyBusy} onClick={()=>deleteItem(drawer)}>Remove</button>}</div></>}
+    </dialog>
+    <dialog ref={vagueDialog} className="drawer ai-diagnostics" aria-labelledby="vague-detail-title"><div className="section-heading"><h2 id="vague-detail-title">{vagueDetail?.quote || 'Vague wording'}</h2><button aria-label="Close wording details" onClick={()=>vagueDialog.current.close()}><X size={18}/></button></div>
+      {vagueDetail&&<><p>{vagueDetail.explanation}</p>{vagueDetail.possibilities.length>0&&<><h3>Possible interpretations</h3><ul>{vagueDetail.possibilities.map(value=><li key={value}>{value}</li>)}</ul></>}<h3>Ask the client</h3><p>{vagueDetail.question}</p></>}
     </dialog>
     {brief&&<div className="print-brief"><p>BriefReady</p><h1>{brief.Title} · {reportKind}</h1><p>{new Date().toLocaleDateString()} · Review before use</p>{reportSections(review,reportKind).filter(([key])=>key!=='Title').map(([key,value],index)=><section key={index}><h2>{key}</h2><p>{value}</p></section>)}</div>}
   </main>

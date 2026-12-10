@@ -16,8 +16,9 @@ export function createGemini(env = process.env, options = {}) {
   let status={state:configured?'connecting':'unavailable',code:configured?null:'missing_config',checkedAt:null}
   let probe
   const report=(state,code=null)=>{status={state,code,checkedAt:new Date().toISOString()}}
-  const ai={configured, async status() {
-    if (!configured || (status.checkedAt && Date.now()-Date.parse(status.checkedAt)<300000)) return status
+  const ai={configured, async status({refresh=false}={}) {
+    const cacheTime=refresh?45000:300000
+    if (!configured || (status.checkedAt && Date.now()-Date.parse(status.checkedAt)<cacheTime)) return status
     probe ??= ai.generate('Return ready=true. This is a service connectivity check.',{},z.object({ready:z.boolean()}))
       .catch(()=>null).finally(()=>{probe=null})
     await probe
@@ -52,8 +53,9 @@ export function createGemini(env = process.env, options = {}) {
           code===404 ? new ApiError(503,'model_unavailable','The configured Gemini model is unavailable for this account.') :
           code===403 && /enable billing|billing.*(?:not enabled|not configured|not active)|set up billing|activate billing/i.test(error.message) ?
             new ApiError(503,'billing_required','Google declined generation and requested billing for this Gemini project. You can continue with local analysis.') :
-          code===401 || code===403 || /API_KEY_INVALID|API key not valid|API_KEY_SERVICE_BLOCKED/i.test(error.message) ?
-            new ApiError(503,'invalid_key','Gemini rejected the backend credential or its permissions.') :
+          code===401 || /API_KEY_INVALID|API key not valid/i.test(error.message) ?
+            new ApiError(503,'invalid_key','Gemini rejected the backend credential.') :
+          code===403 ? new ApiError(503,'permission_denied','Google denied Gemini generation for this project or key.') :
           code===408 || code===504 || /abort|timeout/i.test(error.name) || /timed? ?out|abort/i.test(error.message) ?
             new ApiError(504,'timeout','Gemini took too long. Please retry.') :
             new ApiError(502,'ai_error','Gemini is unavailable or its configuration needs attention. Please retry.')

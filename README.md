@@ -15,11 +15,14 @@ Freelancers, small teams, agencies and independent developers often receive clie
 
 ## Screenshots
 
-![BriefReady home and interactive preview](docs/screenshots/home.png)
+| View | Before | After |
+| --- | --- | --- |
+| Desktop home | [Earlier design](docs/screenshots/premium-after-home.png) | [Dark-first landing page](docs/screenshots/cinematic-home.png) |
+| Desktop workspace | [Earlier workspace](docs/screenshots/premium-after-workspace.png) | [Current review workspace](docs/screenshots/cinematic-workspace.png) |
 
-![Proof Mode highlighting one side of a contradiction in a local test fixture](docs/screenshots/review.png)
+[Gemini troubleshooting](docs/screenshots/cinematic-connection.png) · [Mobile home](docs/screenshots/cinematic-mobile.png)
 
-The screenshots show the initial interface. The review screenshot uses a deterministic Gemini test fixture. The sample preview on the home page is interactive and uses demonstration content. All eight workspace examples use the same review logic as custom input.
+The home demonstration is illustrative. The reviewed workspace screenshots come from a real run of the rule-based fallback. All eight workspace examples use the same review logic as custom input.
 
 ## Run locally
 
@@ -39,7 +42,7 @@ npm install
 npm run dev
 ```
 
-Open `http://localhost:5173`. Keep `GEMINI_API_KEY` in `backend/.env` and restart the backend after changing environment values. Google accepted model discovery for the configured `gemini-3.1-flash-lite` account and denied generation with HTTP 403 and an instruction to enable billing for the project. Two alternate models returned the same denial. No model change was made. Resolve generation access in Google AI Studio or use a credential from a project that already has generation access, then check **Settings → Check connection**. [Gemini API pricing](https://ai.google.dev/gemini-api/docs/pricing#gemini-3.1-flash-lite)
+Open `http://localhost:5173`. Keep `GEMINI_API_KEY` in `backend/.env` and restart the backend after changing environment values. The configured `gemini-3.1-flash-lite` is listed for generation, but Google denied a structured generation request with HTTP 403. The response requested billing because free-tier generation is unavailable to the project. The local API returns a sanitized `billing_required` result. In Google AI Studio, select the project associated with the key and set up billing if you want paid access, or use a credential from a project that already has generation access. Then use **Workspace → Gemini connection issue → Check connection**. [Google billing setup](https://ai.google.dev/gemini-api/docs/billing#setup-billing)
 
 | Variable | Used by | Value |
 | --- | --- | --- |
@@ -81,14 +84,14 @@ Frontend views and browser document tools live in `frontend/src`. Static brandin
 
 ## Implemented features
 
-- Review workspace with sidebar, editor focus, project switching, contextual assistant, category-aware missing decisions, search, evidence filters and local fallback.
+- Review workspace with grouped sidebar, adjustable source pane, editor focus, project switching, command search, contextual assistant, category-aware missing decisions, evidence filters and local fallback.
 - Editable brief, formatting markers, deliverables checklist, priority questions and clipboard actions.
 - Browser autosave, project management and full JSON backup with merge or replace.
 - Dashboard derived from saved data, project search, sorting, filters, duplication and archiving.
 - Proof Mode, verified two-sided conflict evidence and reply history. Changes to already Confirmed items need user approval.
 - Deterministic readiness scoring, hypothetical examples for vague terms, scope proposals, version snapshots, side-by-side comparison and restoration.
 - Starter and custom templates, light/dark/system themes, and defaults for language, tone, category, autosave and export.
-- Local PDF and DOCX text extraction, optional browser dictation and direct PDF, DOCX, TXT, Markdown, CSV and JSON downloads.
+- Drag-and-drop local PDF and DOCX text extraction, optional browser dictation, report preview and direct PDF, DOCX, TXT, Markdown, CSV and JSON downloads.
 - Project chat, selected-question rewriting, Message Composer, Answer Choices, Open-Ended Phrases, Suggested Acceptance Criteria and hypothetical misunderstandings.
 - Responsive public pages, searchable Help, privacy, terms and responsible AI information, and compact workspace navigation on small screens.
 
@@ -97,14 +100,17 @@ Frontend views and browser document tools live in `frontend/src`. Static brandin
 | Check | Actual result |
 | --- | --- |
 | Vite production build | Passed. PDF extraction and report generators load on demand |
-| Vitest and Supertest | 35 passed across 2 files |
-| Edge workflow smoke test | Passed using an Express Gemini fixture for online analysis and an unavailable-service fixture for local analysis. Checked proof, editing, replies, chat, scope, dashboard, templates, themes, backup, version restoration, and PDF/DOCX download and text extraction |
+| Vitest and Supertest | 40 passed across 2 files |
+| Edge workflow smoke test | Passed using an Express Gemini fixture for online analysis and an unavailable-service fixture for local analysis. Checked the interactive demo, command palette, drag-and-drop, requirement layouts, proof, editing, replies, chat, scope, dashboard, templates, themes, backup, version restoration, and PDF/DOCX download and text extraction |
 | Responsive smoke test | Checked 14 pages at 360, 768 and 1440 pixels. Mobile menu, keyboard shortcut, Enter activation and Escape dismissal passed |
+| Lighthouse accessibility | Home and the review entry page both scored 100 on the local dev server. These automated checks do not cover every workspace state |
 | Gemini credential pattern scan | No matches in tracked source or the production bundle |
-| Live Gemini connectivity | Model discovery passed. Generation returned HTTP 403 requesting billing for the project on the configured model and two alternatives |
+| Live Gemini connectivity | The configured key loaded, model discovery advertised generation, and a real structured generation call returned HTTP 403 requesting billing. The configured frontend origin was allowed; a foreign origin was blocked |
 | Deployment and deployed incognito visit | Pending. No linked Render or Vercel project |
 
 The automated suite covers Unicode and whitespace offsets, invented and wrong-source quotes, multilingual evidence, missing categories, brief and question generation, invalid inputs, foreign origins, JSON body size, malformed Gemini output, 429 retries, timeout, missing configuration, explicit replies, conflicting replies and unverified Ask AI evidence. The prompt-injection test verifies delimiter escaping and the returned structure using a mocked SDK. Live-model behavior against the same injection remains untested.
+
+The evidence guard also tests omitted optional qualifiers, conditional requests, and lost negations. It looks around the exact quotation before allowing a confirmation. The English-language checks are conservative and do not establish semantic correctness. Separate deadlines and accurately phrased exclusions remain eligible for confirmation.
 
 ```powershell
 npm --prefix backend test
@@ -123,6 +129,8 @@ The optional browser smoke script lives at `backend/src/tests/browser-smoke.mjs`
 ## Known limitations and changes from the plan
 
 - Live Gemini results, including multilingual explanations and live prompt-injection behavior, remain unverified because Google denied generation. Deployment, deployed incognito testing and public links remain pending.
+- Dark is the default for fresh browser profiles. A previously chosen light or system preference continues to apply.
+- The assistant validates the complete structured result before displaying it. Token-by-token streaming is unavailable. Compact requirement rows keep the same inspection drawer as the detailed layout.
 - The implemented structured output uses the SDK's JSON Schema option `responseJsonSchema`, plus independent Zod validation at the API boundary.
 - Edits to extracted requirements are attributed as manual because the previous evidence may no longer support the edited wording. Reply changes to any already Confirmed item require approval.
 - PDF upload needs extractable text. Scanned PDFs require external OCR. Complex-script lines use browser shaping in PDF exports and may be nonselectable. Dictation requires browser and microphone support.

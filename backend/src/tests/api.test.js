@@ -104,6 +104,11 @@ describe('Analysis API',()=>{
     expect(run.body.code).toBe('billing_required')
     expect(run.text).not.toContain('internal project xyz')
   })
+  it('distinguishes project permission denials from an invalid credential',async()=>{
+    const api=server(sdk(async()=>{throw Object.assign(new Error('Project permission denied'),{status:403})}))
+    const status=await api.get('/api/ai-status').expect(200)
+    expect(status.body).toMatchObject({state:'unavailable',code:'permission_denied'})
+  })
   it('verifies assistant citations against the selected reply and rejects made-up quotations',async()=>{
     const gen=vi.fn(()=>success(fixture))
     const api=server(sdk(gen))

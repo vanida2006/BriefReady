@@ -1,14 +1,16 @@
 import React,{useEffect,useRef,useState} from 'react'
 import {createRoot} from 'react-dom/client'
 import {BrowserRouter,Link,NavLink,Route,Routes,useLocation,useNavigate} from 'react-router-dom'
-import {CheckCircle2,CircleHelp,CircleMinus,ArrowRight,ScanText,GitCompareArrows,MessagesSquare,Moon,Sun,Menu,Settings as SettingsIcon} from 'lucide-react'
+import {CheckCircle2,CircleHelp,CircleMinus,Moon,Sun,Menu,Settings as SettingsIcon} from 'lucide-react'
 import {Workspace} from './workspace.jsx'
-import {examples,newReview} from './review.js'
+import {CinematicHome} from './CinematicHome.jsx'
+import {CommandPalette} from './CommandPalette.jsx'
+import {newReview} from './review.js'
 import {backupText,cleanSettings,download,parseFullBackup,readReviews,writeReviews} from './storage.js'
 import {request} from './api.js'
 import {Compare,Dashboard,Settings,Templates} from './projectPages.jsx'
 import {defaults,readiness} from './projectTools.js'
-import {Brand,Connection,Features,Footer,Help,Policy} from './publicPages.jsx'
+import {About,Brand,Features,Footer,Help,How,Policy} from './publicPages.jsx'
 import '@fontsource/inter/latin-400.css'
 import '@fontsource/inter/latin-500.css'
 import '@fontsource/inter/latin-600.css'
@@ -16,54 +18,14 @@ import '@fontsource/inter/latin-700.css'
 import './style.css'
 import './project-style.css'
 import './upgrade.css'
+import './premium.css'
+import './cinematic.css'
+import './editorial.css'
 
 export const labels = {confirmed:'Confirmed',unclear:'Unclear',missing:'Missing'}
 export function Status({status,children}) {
   const Icon = {confirmed:CheckCircle2,unclear:CircleHelp,missing:CircleMinus}[status] || CircleHelp
   return <span className={'status '+status}><Icon size={15} aria-hidden="true"/>{labels[status] || 'Needs your review'}{children}</span>
-}
-const descriptions = {confirmed:'Explicit in the request, with a checked quote.',unclear:'Mentioned, but needs clarification before work starts.',missing:'An open decision. To be confirmed.'}
-const steps = ['Paste the client request','Extract requirements','Verify the supporting quotes','Review and edit the brief','Resolve open decisions with a reply','Copy or export the brief']
-function StatusGuide() {
-  return <div className="status-guide">{Object.keys(labels).map(status=><section className="panel" key={status}><Status status={status}/><p>{descriptions[status]}</p></section>)}</div>
-}
-function Home({start,health}) {
-  const [word,setWord] = useState('modern')
-  return <main className="home container">
-    <div className="hero">
-      <section><Connection status={health}/><h1>Turn unclear requests into clear project briefs.</h1>
-        <p className="lede">Understand what your client wants, identify missing details and create clear project requirements with AI.</p>
-        <div className="actions"><button className="primary" onClick={()=>start()}>Start Reviewing <ArrowRight size={17}/></button><button onClick={()=>start(examples[0][1])}>Try an Example</button></div></section>
-      <section className="sample panel" aria-label="Sample preview">
-        <div className="sample-heading"><ScanText size={19} aria-hidden="true"/> Sample preview</div>
-        <div className="sample-content"><p className="quote">Build a <button className={word==='modern'?'selected':''} onFocus={()=>setWord('modern')} onPointerEnter={()=>setWord('modern')} onClick={()=>setWord('modern')}>modern</button> website for my bakery <button className={word==='quickly'?'selected':''} onFocus={()=>setWord('quickly')} onPointerEnter={()=>setWord('quickly')} onClick={()=>setWord('quickly')}>quickly</button>.</p>
-          <div className="sample-result"><Status status="unclear"/><p><strong>{word==='modern'?'Design preferences':'Deadline'}</strong></p><p>{word==='modern'?'Are there any websites whose visual style you like?':'What date should the site be ready?'}</p></div>
-          <div className="sample-row"><Status status="confirmed"/><span>Website for a bakery</span></div>
-          <div className="sample-row"><Status status="missing"/><span>Page count</span></div></div>
-      </section>
-    </div>
-    <StatusGuide/>
-    <section className="home-workflow"><div><p className="eyebrow">From message to brief</p><h2>Find the decisions that affect your work</h2><p>A short client message can leave the design, scope and launch date open. Bring those questions into the brief before estimating the work.</p></div>
-      <ol>{['Paste or upload the request','Check the requirement and its quote','Resolve questions with client replies','Export the agreed brief'].map(step=><li key={step}>{step}</li>)}</ol></section>
-    <section className="home-features"><h2>How BriefReady helps</h2><div className="status-guide">
-      {[[ScanText,'Proof Mode','Jump from each verified quote to its exact location in the source.'],[GitCompareArrows,'Contradiction Detector','See both instructions and ask the client to resolve the conflict.'],[MessagesSquare,'Reply Resolver','Apply explicit answers and review proposed changes to confirmed details.']].map(([Icon,title,body])=><article key={title}><Icon aria-hidden="true"/><h3>{title}</h3><p>{body}</p></article>)}
-    </div><Link to="/features">Explore the features <ArrowRight size={16}/></Link></section>
-    <section className="home-workflow"><div><h2>For client work of any size</h2><p>Freelancers, developers and small teams can use the workspace for websites, applications, design, content and consulting projects.</p></div><Link to="/templates">Browse project templates <ArrowRight size={16}/></Link></section>
-    <section className="home-faq"><h2>Frequently asked questions</h2>
-      <details><summary>Can I review a request without a Gemini key?</summary><p>Yes. Rules-based review flags common wording, explicit details and a few contradictions. You can edit and export the results.</p></details>
-      <details><summary>Where are my projects saved?</summary><p>Projects stay in this browser. Export a backup from My Projects to move them to another device.</p></details>
-      <details><summary>What does a verified quote mean?</summary><p>The wording exists in the request or reply. Check its meaning in context before sharing the brief.</p></details>
-    </section>
-    <section className="home-end"><h2>Start with your client’s message</h2><button className="primary" onClick={()=>start()}>Open workspace <ArrowRight size={16}/></button></section>
-  </main>
-}
-function How() {
-  return <main className="container info"><h1>How it works</h1><ol>{steps.map(step=><li key={step}>{step}</li>)}</ol><StatusGuide/>
-    <h2>Limitations</h2><p>Quote verification checks that the words exist in the source. Gemini can still misunderstand their meaning or miss an important detail. Review each result and confirm open decisions with the client.</p><p>Limited offline analysis uses simple phrase patterns and leaves decisions open.</p></main>
-}
-function About() {
-  return <main className="container info"><h1>About BriefReady</h1><p>BriefReady helps freelancers, small teams, agencies and independent developers turn client messages into a project brief they can review together. Connecting requirements to source quotes helps people spot misunderstandings before committing to work.</p>
-    <h2 id="team">Team codeGeners</h2><p>Carol Vanida Quadras · Ashlin Mischel Fernandes</p></main>
 }
 function Saved({reviews,start,open,write,remove,notify,settings,custom,restorePreferences}) {
   const [search,setSearch]=useState('')
@@ -71,6 +33,7 @@ function Saved({reviews,start,open,write,remove,notify,settings,custom,restorePr
   const [sort,setSort]=useState('Recently updated')
   const [importMode,setImportMode]=useState('Merge')
   const [category,setCategory]=useState('')
+  const [grid,setGrid]=useState(false)
   const categoryChoices=[...new Set(reviews.map(row=>row.category).filter(Boolean))]
   const visible=reviews.filter(row=>row.name.toLowerCase().includes(search.toLowerCase()) &&
     (!category||row.category===category)&&
@@ -112,12 +75,13 @@ function Saved({reviews,start,open,write,remove,notify,settings,custom,restorePr
     <label>Category<select value={category} onChange={event=>setCategory(event.target.value)}><option value="">All categories</option>{categoryChoices.map(value=><option key={value}>{value}</option>)}</select></label>
     <label>Import mode<select value={importMode} onChange={event=>setImportMode(event.target.value)}><option>Merge</option><option>Replace</option></select></label></div>
     {visible.length===0 && <p className="panel empty">No projects match this view.</p>}
-    {visible.map(review=><article key={review.id} className="panel saved-row"><div><h2>{review.name}</h2><p>Created {new Date(review.createdAt).toLocaleDateString()} · Updated {new Date(review.updatedAt).toLocaleDateString()}</p>
+    {visible.length>0&&<button aria-pressed={grid} onClick={()=>setGrid(!grid)}>{grid?'List view':'Grid view'}</button>}
+    <div className={grid?'project-grid':''}>{visible.map(review=><article key={review.id} className="panel saved-row"><div><h2>{review.name}</h2><p>Created {new Date(review.createdAt).toLocaleDateString()} · Updated {new Date(review.updatedAt).toLocaleDateString()}</p>
       <p>{review.analysis?readiness(review).level:'Draft'} · {review.analysis?.requirements.filter(item=>item.status==='confirmed').length || 0} confirmed · {review.analysis?.requirements.filter(item=>item.status!=='confirmed').length || 0} unresolved</p></div>
       <div className="actions"><button onClick={()=>open(review)}>Open</button><button onClick={()=>{const name=prompt('Project name',review.name)?.trim().slice(0,100);if(name)patch(review,{name})}}>Rename</button>
       <button onClick={()=>{const now=new Date().toISOString();write([...reviews,{...structuredClone(review),name:review.name+' (copy)',id:crypto.randomUUID(),createdAt:now,updatedAt:now,archived:false,versions:[]}])}}>Duplicate</button>
       <button onClick={()=>patch(review,{archived:!review.archived})}>{review.archived?'Restore':'Archive'}</button>
-      <button className="danger" onClick={()=>{if(confirm('Delete “'+review.name+'” and its reply history?')) remove(review.id)}}>Delete</button></div></article>)}</main>
+      <button className="danger" onClick={()=>{if(confirm('Delete “'+review.name+'” and its reply history?')) remove(review.id)}}>Delete</button></div></article>)}</div></main>
 }
 function App() {
   const [reviews,setReviews] = useState([])
@@ -129,6 +93,7 @@ function App() {
   const [custom,setCustom]=useState(()=>readPreference('templates',[]))
   const [menu,setMenu]=useState(false)
   const [aiReason,setAIReason]=useState(null)
+  const [saving,setSaving]=useState(false)
   const queued=useRef(null)
   const timer=useRef(null)
   const navigate=useNavigate()
@@ -167,10 +132,10 @@ function App() {
     if(location.hash) requestAnimationFrame(()=>document.getElementById(location.hash.slice(1))?.scrollIntoView())
     else window.scrollTo(0,0)
   },[location.pathname,location.hash])
-  async function checkAI() {
+  async function checkAI(refresh=false) {
     setHealth('waking')
     try {
-      const data=await request('ai-status')
+      const data=await request(refresh?'ai-status?refresh=1':'ai-status')
       setAIReason(data.code)
       setHealth(data.state==='connected'?'ready':data.code==='missing_config'?'unconfigured':data.state==='rate_limited'?'rate_limited':'unavailable')
     } catch {setHealth('unreachable')}
@@ -178,13 +143,16 @@ function App() {
   useEffect(()=>{
     try {setReviews(readReviews())} catch {setStorageError('Saved briefs could not be loaded.')}
     checkAI()
+    const updateAI=event=>{setHealth(event.detail.state);setAIReason(event.detail.code)}
+    window.addEventListener('briefready:ai',updateAI)
     const flush=()=>{if(queued.current)try{writeReviews(queued.current)}catch{/* Keep the last stored copy. */}}
     window.addEventListener('pagehide',flush)
-    return ()=>window.removeEventListener('pagehide',flush)
+    return ()=>{window.removeEventListener('pagehide',flush);window.removeEventListener('briefready:ai',updateAI)}
   },[])
   useEffect(()=>{if(notice){const id=setTimeout(()=>setNotice(null),2800);return ()=>clearTimeout(id)}},[notice])
   function write(rows) {
     clearTimeout(timer.current);queued.current=null
+    setSaving(false)
     try {writeReviews(rows);setReviews(rows);setStorageError('');return true}
     catch {setStorageError('Browser storage is unavailable or full. Export a backup from Saved Briefs before leaving.');setReviews(rows);return false}
   }
@@ -193,6 +161,7 @@ function App() {
     const rows=[review,...reviews.filter(row=>row.id!==review.id)]
     if(explicit){if(write(rows))notify('Brief saved.');return}
     setReviews(rows)
+    setSaving(true)
     queued.current=rows
     clearTimeout(timer.current)
     timer.current=setTimeout(()=>write(rows),350)
@@ -208,16 +177,22 @@ function App() {
     preference('settings',defaults);preference('templates',[])
     notify('Browser data cleared.')
   }
+  const savedProject=reviews.some(row=>row.id===active.id&&row.updatedAt===active.updatedAt)
+  const saveStatus=storageError?'Save unavailable':saving?'Saving…':savedProject?'Saved on this device':settings.autosave?'Unsaved draft':'Autosave off'
+  const commands=[['Home','/'],['Workspace','/review'],['Dashboard','/dashboard'],['My Projects','/saved'],['Compare briefs','/compare'],['Templates','/templates'],['Help','/help'],['Settings','/settings']]
+    .map(([label,id])=>({label,id,run:()=>navigate(id)}))
+    .concat(reviews.filter(project=>!project.archived).map(project=>({id:project.id,label:'Open '+project.name,run:()=>open(project)})))
   return <>
     <a href="#main-view" className="skip">Skip to content</a>
-    <header className="site-header"><div className="header-inner container"><Brand/>
-      <nav id="site-nav" aria-label="Main navigation" data-open={menu}>{[['/','Home'],['/features','Features'],['/review','Workspace'],['/saved','My Projects'],['/templates','Templates'],['/how','How It Works'],['/help','Help']].map(([path,label])=><NavLink end key={path} to={path}>{label}</NavLink>)}</nav>
-      <div className="header-actions"><button className="mobile-menu" aria-label="Toggle navigation" aria-expanded={menu} aria-controls="site-nav" onClick={()=>setMenu(!menu)}><Menu size={19}/></button><button className="primary new-project" onClick={()=>start()}>New Project</button><Link to="/settings" aria-label="Settings" title="Settings"><SettingsIcon size={19}/></Link><button aria-label={settings.theme==='dark'?'Use light theme':'Use dark theme'} onClick={()=>settingsUpdate({theme:settings.theme==='dark'?'light':'dark'})}>{settings.theme==='dark'?<Sun size={18}/>:<Moon size={18}/>}</button></div></div></header>
+    <header className={'site-header'+(location.pathname==='/'?' landing-header':'')}><div className="header-inner container"><Brand/>
+      <nav id="site-nav" aria-label="Main navigation" data-open={menu}>{[['/','Home'],['/features','Features'],['/how','How It Works'],['/review','Workspace'],['/saved','My Projects'],['/templates','Templates']].map(([path,label])=><NavLink end key={path} to={path}>{label}</NavLink>)}
+        <details className="resources-menu" key={location.key}><summary>Resources</summary><div><Link to="/help">Help centre</Link><Link to="/help#faq">FAQ</Link><Link to="/about">About BriefReady</Link><Link to="/responsible-ai">Responsible AI</Link></div></details></nav>
+      <div className="header-actions"><button className="mobile-menu" aria-label="Toggle navigation" aria-expanded={menu} aria-controls="site-nav" onClick={()=>setMenu(!menu)}><Menu size={19}/></button><CommandPalette commands={commands}/><Link to="/settings" aria-label="Settings" title="Settings"><SettingsIcon size={19}/></Link><button aria-label={settings.theme==='dark'?'Use light theme':'Use dark theme'} onClick={()=>settingsUpdate({theme:settings.theme==='dark'?'light':'dark'})}>{settings.theme==='dark'?<Sun size={18}/>:<Moon size={18}/>}</button><button className="primary new-project" onClick={()=>start()}>Get Started</button></div></div></header>
     {storageError && <div className="container error" role="alert">{storageError}</div>}
-    <div id="main-view" tabIndex={-1}><Routes><Route path="/" element={<Home start={start} health={health}/>}/><Route path="/review" element={<Workspace key={active.id} review={active} update={setActive} save={save} health={health} notify={notify} settings={settings} projects={reviews} openProject={open} section={new URLSearchParams(location.search).get('section')}/>}/>
+    <div id="main-view" tabIndex={-1}><Routes><Route path="/" element={<CinematicHome start={()=>start()} tryExample={start}/>}/><Route path="/review" element={<Workspace key={active.id} review={active} update={setActive} save={save} health={health} aiReason={aiReason} checkAI={checkAI} notify={notify} settings={settings} projects={reviews} openProject={open} saveStatus={saveStatus} section={new URLSearchParams(location.search).get('section')}/>}/>
       <Route path="/dashboard" element={<Dashboard {...{reviews,start,open}}/>}/><Route path="/saved" element={<Saved {...{reviews,start,open,write,remove,notify,settings,custom,restorePreferences}}/>}/>
       <Route path="/compare" element={<Compare {...{reviews,write,notify}}/>}/><Route path="/templates" element={<Templates start={start} custom={custom} setCustom={value=>{setCustom(value);preference('templates',value)}}/>}/>
-      <Route path="/settings" element={<Settings {...{settings,settingsUpdate,health,checkAI,aiReason,clearBrowserData}}/>}/><Route path="/how" element={<How/>}/><Route path="/about" element={<About/>}/>
+      <Route path="/settings" element={<Settings {...{settings,settingsUpdate,clearBrowserData}}/>}/><Route path="/how" element={<How/>}/><Route path="/about" element={<About/>}/>
       <Route path="/features" element={<Features/>}/><Route path="/help" element={<Help/>}/><Route path="/privacy" element={<Policy kind="privacy"/>}/><Route path="/terms" element={<Policy kind="terms"/>}/><Route path="/responsible-ai" element={<Policy kind="responsible"/>}/>
       <Route path="*" element={<main className="container info"><h1>Page not found</h1><Link to="/">Return home</Link></main>}/></Routes></div>
     <Footer compact={location.pathname==='/review'}/>

@@ -44,6 +44,16 @@ export function diffBriefs(before,after) {
     return []
   })
 }
+export function textDiff(before,after) {
+  const parts=value=>value.match(/\s+|[^\s]+/gu)||[]
+  const left=parts(before),right=parts(after)
+  let first=0,last=0
+  const limit=Math.min(left.length,right.length)
+  while(first<limit&&left[first]===right[first])first++
+  while(last<limit-first&&left.at(-1-last)===right.at(-1-last))last++
+  return {prefix:left.slice(0,first).join(''),suffix:last?left.slice(-last).join(''):'',
+    removed:left.slice(first,left.length-last).join(''),added:right.slice(first,right.length-last).join('')}
+}
 export const categories=projectCategories
 const prompts=[
   'Which pages should the site include?','Which platforms and devices should the app support?',
@@ -54,6 +64,6 @@ const prompts=[
   'What outcome and deliverables should the project produce?',
 ]
 export const templates=categories.map((name,index)=>({name,question:prompts[index]}))
-export const defaults={theme:'light',language:'English',tone:'Friendly email',category:'Custom project',autosave:true,exportFormat:'TXT'}
+export const defaults={theme:'dark',language:'English',tone:'Friendly email',category:'Custom project',autosave:true,exportFormat:'TXT'}
 export const languages=['English','Hindi','Kannada','Tamil','Malayalam','Telugu']
 export const tones=['Professional','Formal email','Friendly email','Casual','Short WhatsApp/chat']

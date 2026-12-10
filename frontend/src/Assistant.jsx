@@ -5,7 +5,15 @@ import {briefText} from './review.js'
 import {readiness} from './projectTools.js'
 
 const prompts=['Summarise this project','What information is missing?','What should I ask my client?','What conflicts are still open?','Explain this vague requirement','Suggest acceptance criteria','Is the project ready to begin?','Identify project risks','Draft a clarification message','Review the current brief','Explain a technical requirement']
-export function Assistant({review,change,copy,language,onAIResult}) {
+function MessageText({text}) {
+  const inline=value=>value.split(/(\*\*[^*]+\*\*|`[^`]+`)/u).map((part,index)=>
+    part.startsWith('**')&&part.endsWith('**')?<strong key={index}>{part.slice(2,-2)}</strong>:
+      part.startsWith('`')&&part.endsWith('`')?<code key={index}>{part.slice(1,-1)}</code>:part)
+  return text.split('\n').map((line,index)=>line.trim()&&<p key={index}>
+    {/^#{1,4}\s/u.test(line)?<strong>{inline(line.replace(/^#{1,4}\s+/u,''))}</strong>:inline(line.replace(/^[-*]\s/u,'• '))}
+  </p>)
+}
+export function Assistant({review,change,copy,language,onAIResult,onCitation}) {
   const [question,setQuestion]=useState('')
   const [error,setError]=useState('')
   const [busy,setBusy]=useState(false)
@@ -44,8 +52,8 @@ export function Assistant({review,change,copy,language,onAIResult}) {
     <p className="muted">AI suggestions stay separate from your confirmed brief.</p>
     {!history.length&&<div className="prompt-list">{prompts.map(prompt=><button key={prompt} disabled={busy} onClick={()=>{setQuestion(prompt);run(prompt)}}>{prompt}</button>)}</div>}
     <div className="chat-history" aria-live="polite">{history.map(item=><article key={item.id} className={'message '+item.role}>
-      <strong>{item.role==='user'?'You':item.suggestion?'AI suggestion':'AI assistant'}</strong><p>{item.text}</p>
-      {item.evidence?.map((quote,index)=><blockquote key={index}>{quote.quote}<small>Verified in {quote.source==='original'?'the original request':'a client reply'}</small></blockquote>)}
+      <strong>{item.role==='user'?'You':item.suggestion?'AI suggestion':'AI assistant'}</strong>{item.role==='assistant'?<MessageText text={item.text}/>:<p>{item.text}</p>}
+      {item.evidence?.map((quote,index)=><blockquote key={index}>{quote.quote}<small>Verified in {quote.source==='original'?'the original request':'a client reply'}</small>{onCitation&&<button onClick={()=>onCitation(quote)}>Show source quote</button>}</blockquote>)}
       {item.evidenceIncomplete&&<p>Some proposed citations could not be verified. Check this response against the source.</p>}
       {item.role==='assistant'&&<button onClick={()=>copy(item.text)}>Copy response</button>}
     </article>)}</div>

@@ -1,9 +1,10 @@
 import React,{useState} from 'react'
 import {Link} from 'react-router-dom'
-import {ArrowUpRight,ClipboardCheck,FileCheck2,GitCompareArrows,Layers3,MessagesSquare,ScanText} from 'lucide-react'
+import {ArrowUpRight,ClipboardCheck,GitCompareArrows,Layers3,MessagesSquare,ScanText} from 'lucide-react'
+import {workflow} from './productContent.js'
 
 export function Brand({link=true}) {
-  const content=<><span className="brand-icon"><FileCheck2 size={19} aria-hidden="true"/></span><span>BriefReady</span></>
+  const content=<><span className="brand-icon"><img src="/briefready-mark.svg" alt=""/></span><span>BriefReady</span></>
   return link?<Link to="/" className="logo">{content}</Link>:<span className="logo">{content}</span>
 }
 
@@ -31,13 +32,22 @@ const faqs=[
   ['What happens if AI is unavailable?','Use the limited rules-based review. Saved projects, editing, checklists, and exports remain available.'],
   ['Can I edit or export results?','Yes. Edit requirements and the brief directly. Download the current project as a PDF, DOCX, or other available report formats.'],
 ]
-export function Connection({status}) {
-  const labels={ready:'AI Connected',waking:'Connecting',rate_limited:'Rate Limit Reached',unavailable:'AI Unavailable',unreachable:'AI Unavailable',unconfigured:'AI Unavailable'}
-  return <span className={'connection connection-'+status} role="status"><span aria-hidden="true"/>{labels[status] || 'AI Unavailable'}</span>
-}
 export function Features() {
   return <main className="container info"><h1>Features</h1><p className="lede">From the first message to an agreed scope.</p>
     <div className="feature-directory">{featureList.map(([id,title,Icon,body])=><section key={id} id={id}><Icon size={22} aria-hidden="true"/><div><h2>{title}</h2><p>{body}</p></div><Link to={'/review?section='+id} aria-label={'Open '+title}><ArrowUpRight size={18}/></Link></section>)}</div>
+  </main>
+}
+export function How() {
+  return <main className="container info"><h1>How BriefReady works</h1><p className="lede">Keep every requirement connected to the request, the decisions and the client’s replies.</p>
+    <ol className="editorial-timeline">{workflow.map(([title,body,example],index)=><li key={title}><span className="eyebrow">Step {index+1}</span><h2>{title}</h2><p>{body}</p><small>{example}</small></li>)}</ol>
+    <section className="detail-section"><h2>Keep the final decisions yours</h2><p>AI output is a draft for review. Check the source, resolve open questions with your client, and approve proposed changes before they become part of the brief.</p><Link to="/review">Open the workspace <ArrowUpRight size={16}/></Link></section>
+  </main>
+}
+export function About() {
+  return <main className="container info"><h1>About BriefReady</h1><p className="lede">A clearer way to turn a project request into shared expectations.</p>
+    <section className="detail-section"><h2>Why it exists</h2><p>Project requests often leave important details unstated. BriefReady helps freelancers, developers, designers and teams separate what the client said from what still needs a decision.</p></section>
+    <section className="detail-section"><h2>How it helps</h2><p>Review requirements with their source evidence, surface contradictions and missing details, prepare questions, and shape an editable brief and deliverables checklist.</p></section>
+    <section className="detail-section"><h2>Designed for review</h2><p>Projects are saved in your browser. When you choose online AI analysis, relevant request context is sent to Gemini. Verify the results with your client before relying on them.</p><Link to="/responsible-ai">Read about responsible AI use <ArrowUpRight size={16}/></Link></section>
   </main>
 }
 export function Help() {
@@ -73,13 +83,13 @@ export function Policy({kind}) {
 }
 export function Footer({compact}) {
   const columns=[
-    ['Product',featureList.map(([id,title])=>[title,'/features#'+id])],
-    ['Resources',[['How It Works','/how'],['User Guide','/help#guide'],['Example Requests','/review?section=examples'],['Project Templates','/templates'],['FAQ','/help#faq'],['Help Centre','/help']]],
-    ['Information',[['About Us','/about'],['Our Team','/about#team'],['Privacy Policy','/privacy'],['Terms of Use','/terms'],['Responsible AI','/responsible-ai']]],
+    ['Product',[['AI Review','/review'],['Proof Mode','/features#proof'],['Reply Resolver','/features#replies'],['Scope Tracker','/features#scope'],['My Projects','/saved']]],
+    ['Resources',[['How It Works','/how'],['Templates','/templates'],['User Guide','/help#guide'],['FAQ','/help#faq']]],
+    ['Information',[['About','/about'],['Privacy Policy','/privacy'],['Terms of Use','/terms'],['Responsible AI','/responsible-ai']]],
   ]
   return <footer className={'public-footer'+(compact?' compact':'')}><div className="container">
     {!compact&&<div className="footer-grid"><section><Brand/><p>Clear briefs. Clear expectations.</p><p>Evidence-backed project briefs, from first request to agreed scope.</p></section>
       {columns.map(([title,links])=><nav aria-label={title} key={title}><h2>{title}</h2>{links.map(([label,to])=><Link key={label} to={to}>{label}</Link>)}</nav>)}</div>}
-    <div className="footer-bottom"><p>© 2026 BriefReady. Developed by codeGeners.<br/>Carol Vanida Quadras and Ashlin Mischel Fernandes.</p><p>AI-assisted results should be reviewed before use. BriefReady does not replace client confirmation. {compact&&<Link to="/privacy">Privacy</Link>}</p></div>
+    <div className="footer-bottom"><p>© 2026 BriefReady. Developed by codeGeners.<br/>Carol Vanida Quadras and Ashlin Mischel Fernandes.</p><p>{compact?<Link to="/privacy">Privacy</Link>:'Review AI-assisted results with your client.'}</p></div>
   </div></footer>
 }

@@ -1,5 +1,22 @@
 import {describe,expect,it} from 'vitest'
 import {verifyQuote,verifyRequirement} from '../services/verifyQuotes.js'
+
+describe('Meaning safeguards',()=>{
+  const verify=(original,quote,description)=>verifyRequirement({status:'confirmed',origin:'ai',quote,title:'Feature',description},{original})
+  it.each([
+    ['Maybe include a blog.','include a blog','Add a blog.'],
+    ['If the budget allows, add live chat.','add live chat','Add live chat.'],
+    ['Do not add online payments.','add online payments','Add online payments.'],
+  ])('requires review for %s even when the extracted quote omits the qualifier',(source,quote,description)=>{
+    expect(verify(source,quote,description)).toMatchObject({verified:true,status:'unclear',needsReview:true})
+  })
+  it('retains explicitly excluded features and distinct unqualified deadlines',()=>{
+    expect(verify('Do not add online payments.','Do not add online payments','Do not add online payments.').status).toBe('confirmed')
+    const source='Deliver the prototype Friday and the final version Monday.'
+    expect(verify(source,'Deliver the prototype Friday','Prototype due Friday').status).toBe('confirmed')
+    expect(verify(source,'final version Monday','Final version due Monday').status).toBe('confirmed')
+  })
+})
 import {analysisFrom} from '../services/normalise.js'
 import {questionsFor} from '../services/questions.js'
 import {makeBrief,makeChecklist} from '../../../frontend/src/review.js'

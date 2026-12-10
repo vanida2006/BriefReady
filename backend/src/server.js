@@ -27,7 +27,7 @@ export function createApp({env=process.env,ai=createGemini(env),log=console.info
   app.use('/api',rateLimit({windowMs:60000,limit:20,standardHeaders:'draft-8',legacyHeaders:false,
     handler:(_req,_res,next)=>next(new ApiError(429,'rate_limit','Too many requests. Wait a minute and retry.'))}))
   app.use(express.json({limit:'50kb'}))
-  app.get('/api/ai-status',async (_req,res)=>res.json(ai.status?await ai.status():{state:'unavailable',code:'missing_config',checkedAt:null}))
+  app.get('/api/ai-status',async (req,res)=>res.json(ai.status?await ai.status({refresh:req.query.refresh==='1'}):{state:'unavailable',code:'missing_config',checkedAt:null}))
   app.post('/api/analyze',analyze(ai))
   app.post('/api/resolve',resolve(ai))
   app.post('/api/scope',resolve(ai,true))
